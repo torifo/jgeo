@@ -88,4 +88,8 @@ cd /home/ubuntu/Web/jgeo
 
 ## ライセンス
 
-MIT
+© 2026 torifo. All rights reserved.
+
+無断での利用・改変・再配布はできません。2026年12月23日までに MIT License で公開した版には、その版のライセンスがそのまま適用されます。
+
+街角の画像は Mapillary のもので、Mapillary の利用条件に従います。
