@@ -22,7 +22,11 @@ app.use((req, res, next) => {
 });
 
 const TOTAL_ROUNDS = 5;
+const MAX_ROOMS = 1000;
+const EMPTY_ROOM_MS = 10 * 60 * 1000;
 const rooms = new Map();
+
+const toTimeLimit = (value) => (Number.isFinite(value) ? Math.min(Math.max(value, 0), 600) : 0);
 
 function generateRoomId() {
   return nanoid(6).toUpperCase();
@@ -169,8 +173,9 @@ function processRoundResults(room) {
 
 // REST API
 app.post('/api/rooms', (req, res) => {
+  if (rooms.size >= MAX_ROOMS) return res.status(503).json({ error: 'Too many rooms' });
   const roomId = generateRoomId();
-  const timeLimit = req.body.timeLimit || 0;
+  const timeLimit = toTimeLimit(req.body.timeLimit);
   rooms.set(roomId, {
     id: roomId,
     hostId: null,
@@ -182,6 +187,10 @@ app.post('/api/rooms', (req, res) => {
     timeLimit,
     roundTimer: null,
   });
+  // 誰も入らないままの部屋は残さない（入ったあとの部屋は、全員が切れたときに消える）
+  setTimeout(() => {
+    if (rooms.get(roomId)?.players.size === 0) rooms.delete(roomId);
+  }, EMPTY_ROOM_MS);
   res.json({ roomId });
 });
 
@@ -193,11 +202,14 @@ app.get('/api/rooms/:roomId', (req, res) => {
 
 // WebSocket
 const server = createServer(app);
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, maxPayload: 4096 });
 
 wss.on('connection', (ws) => {
   let playerId = null;
   let currentRoomId = null;
+
+  // 壊れたフレームや大きすぎるメッセージは error になる。受け手が無いとプロセスごと落ちる（切断は ws がする）
+  ws.on('error', () => {});
 
   ws.on('message', (raw) => {
     let msg;
@@ -206,9 +218,10 @@ wss.on('connection', (ws) => {
     } catch {
       return;
     }
+    if (!msg) return;
 
     if (msg.type === 'join') {
-      const roomId = msg.roomId?.toUpperCase();
+      const roomId = String(msg.roomId).toUpperCase();
       const room = rooms.get(roomId);
       if (!room) {
         sendTo(ws, { type: 'error', message: 'ルームが見つかりません' });
@@ -228,7 +241,7 @@ wss.on('connection', (ws) => {
 
       const player = {
         id: playerId,
-        name: msg.playerName || 'ゲスト',
+        name: (typeof msg.playerName === 'string' && msg.playerName.slice(0, 40)) || 'ゲスト',
         ws,
         totalScore: 0,
       };
@@ -250,7 +263,7 @@ wss.on('connection', (ws) => {
 
       // Update timeLimit if provided by host
       if (msg.timeLimit !== undefined) {
-        room.timeLimit = msg.timeLimit;
+        room.timeLimit = toTimeLimit(msg.timeLimit);
       }
 
       room.gameStarted = true;
@@ -274,7 +287,8 @@ wss.on('connection', (ws) => {
     if (msg.type === 'submit_guess') {
       if (!currentRoomId || !playerId) return;
       const room = rooms.get(currentRoomId);
-      if (!room || !room.gameStarted) return;
+      if (!room || !room.gameStarted || room.currentRound >= TOTAL_ROUNDS) return;
+      if (!Number.isFinite(msg.lat) || !Number.isFinite(msg.lng)) return;
 
       const round = room.currentRound;
       if (!room.guesses.has(round)) {
@@ -305,7 +319,7 @@ wss.on('connection', (ws) => {
     if (msg.type === 'next_round') {
       if (!currentRoomId) return;
       const room = rooms.get(currentRoomId);
-      if (!room || room.hostId !== playerId) return;
+      if (!room || room.hostId !== playerId || room.currentRound >= TOTAL_ROUNDS) return;
 
       room.currentRound += 1;
       if (room.currentRound < TOTAL_ROUNDS) {
