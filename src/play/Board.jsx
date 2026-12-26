@@ -21,14 +21,14 @@ function Clock({ until, onEnd }) {
   return <p className="clock" data-hurry={left <= 5 || undefined} role="timer"><span className="hide">残り</span><b className="num">{Math.max(0, left)}</b>秒</p>
 }
 
-const sure = () => confirm('ゲームをやめて、モード選択に戻りますか？')
+const sure = (then = 'モード選択に戻りますか？') => confirm(`ゲームをやめて、${then}`)
 
 // 遊ぶ画面。街角の写真・答える地図・下の欄。答え合わせも同じ画面のまま見せる
 export default function Board({ id, onReady, onBroken, note, until, onTimeUp, map, onQuit, children }) {
   const [big, setBig] = useState(false)
   // 写真を回す指が画面の端にかかると、スマホの「戻る」が働く。聞かずにゲームを終わらせない（続けて 2 回戻ると、そのまま戻る）
   useEffect(() => {
-    const ask = (e) => { if (e.navigationType === 'traverse' && e.cancelable && !sure()) e.preventDefault() }
+    const ask = (e) => { if (e.navigationType === 'traverse' && e.cancelable && !sure('この画面を離れますか？')) e.preventDefault() }
     window.navigation?.addEventListener('navigate', ask)
     return () => window.navigation?.removeEventListener('navigate', ask)
   }, [])
@@ -52,8 +52,8 @@ export default function Board({ id, onReady, onBroken, note, until, onTimeUp, ma
   )
 }
 
-// 「回答する」の二度押しで、答え合わせを飛ばさない
-export function Next({ onClick, children }) {
+// 「回答する」を二度押しした指が、同じ所に出たこのボタンに当たっても働かせない
+export function Next({ onClick, className = 'btn blue', children }) {
   const [born] = useState(() => Date.now())
-  return <button type="button" className="btn blue" onClick={() => Date.now() - born > 400 && onClick()}>{children}</button>
+  return <button type="button" className={className} onClick={() => Date.now() - born > 400 && onClick()}>{children}</button>
 }

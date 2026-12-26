@@ -8,6 +8,7 @@ import { unpack } from '../shared/game.js';
 import { Room } from './room.js';
 
 const generateId = customAlphabet('ABCDEFGHJKMNPQRSTUVWXYZ23456789', 6);
+// shortcut: だれもいないロビー（30 分残る）も数に入る。1 時間に数百のルームが作られるようになったら、空いたものから片付ける
 const MAX_ROOMS = 300;
 const MAX_ROOMS_PER_IP = 20;
 const MAX_CONNECTIONS = 1000;

@@ -4,7 +4,7 @@ import { areaOf } from '../lib/areas.js'
 import { createRoom, useRoom } from '../lib/room.js'
 import { preload } from '../lib/packs.js'
 import { go } from '../lib/route.js'
-import { change, hit, useStore } from '../lib/store.js'
+import { change, hit, read, useStore } from '../lib/store.js'
 import { COLORS, placeText, ranked } from '../lib/text.js'
 import Board, { Next } from '../play/Board.jsx'
 import { Rank } from '../play/End.jsx'
@@ -57,15 +57,18 @@ export function Join({ code = '' }) {
 const Message = ({ title, children }) => <Shell narrow><section className="form"><h1>{title}</h1>{children}</section></Shell>
 
 export default function Room({ id }) {
-  const { name } = useStore()
+  // 別のタブで名前を変えても、入ったときの名前のまま続ける
+  const [name] = useState(() => read().name)
   const { state, me, error, online, send } = useRoom(id, name)
-  // late は、答える前に時間が切れたか。over は、5 問目の答え合わせから先に最終結果を開いたか
-  const [pin, setPin] = useState(null), [late, setLate] = useState(false), [over, setOver] = useState(false), [last, setLast] = useState(null)
+  // sent は、答えを送って返事を待っているか。late は、答える前に時間が切れたか。over は、5 問目の答え合わせから先に最終結果を開いたか
+  const [pin, setPin] = useState(null), [sent, setSent] = useState(false), [late, setLate] = useState(false), [over, setOver] = useState(false), [last, setLast] = useState(null)
   useEffect(preload, [])
   const { phase, round, range } = state ?? {}
-  // 問題が替わったら、前のピンを外す
-  const turn = `${phase === 'end'} ${round}`
-  if (turn !== last) { setLast(turn); setPin(null); setLate(false); setOver(false) }
+  // 問題が替わったら、前のピンを外す。切れている間に次のゲームが始まることもあるので、写真の番号でも見分ける
+  const turn = `${phase === 'end'} ${round} ${state?.question?.id}`
+  if (turn !== last) { setLast(turn); setPin(null); setSent(false); setLate(false); setOver(false) }
+  // 切れたら、送った答えが届いていないかもしれない。つなぎ直したあとに、もう一度答えられるようにする
+  if (sent && !online) setSent(false)
   // 自分が近くに当てたら、記録の地図に色を付ける
   const near = phase === 'reveal' ? state.results.find((r) => r.id === me) : null
   const seen = near && `${state.answer.pref} ${near.km} ${range} ${state.answer.id}`
@@ -83,18 +86,18 @@ export default function Room({ id }) {
 
   if (phase === 'play' || phase === 'reveal' && !over) {
     const open = phase === 'reveal', all = (state.results ?? []).map((r) => ({ ...r, me: r.id === me, color: colors.get(r.id) }))
-    const guess = (p) => send({ type: 'guess', round, ...p })
+    const guess = (p) => { setSent(true); send({ type: 'guess', round, ...p }) }, fixed = mine.done || sent || late
     const decided = players.filter((p) => p.done).length, here = players.filter((p) => p.on || p.done).length
     const marks = open ? all.filter((r) => r.lat != null) : pin ? [{ ...pin, color: colors.get(me) }] : []
     return (
       <Board id={question.id} onQuit={home}
         note={lost || (open ? <p className="sign">正解: {placeText(state.answer)}</p> : mine.done && <p className="note">回答送信済み — 他のプレイヤーを待っています（{decided}/{here}人回答済み）</p>)}
         until={open || mine.done ? null : state.until} onTimeUp={() => { setLate(true); if (pin) guess(pin) }}
-        map={{ area: areaOf(range), marks, answer: open ? { lat: state.answer.lat, lng: state.answer.lng } : undefined, turn: round, onPin: open || mine.done || late ? undefined : setPin }}>
+        map={{ area: areaOf(range), marks, answer: open ? { lat: state.answer.lat, lng: state.answer.lng } : undefined, turn: round, onPin: open || fixed ? undefined : setPin }}>
         <div className="row"><span>ラウンド {round + 1} / {rounds}</span><span>{players.filter((p) => p.on).length}人参加中</span></div>
         {open && <Results rows={all} />}
-        {!open && <button type="button" className="btn green" disabled={!pin || mine.done || late || !online} onClick={() => guess(pin)}>{mine.done ? '回答済み' : late ? '時間切れ' : '回答する'}</button>}
-        {!open && host && mine.done && !timeLimit && <button type="button" className="btn" onClick={() => send({ type: 'close' })}>待たずに答え合わせへ進む</button>}
+        {!open && <button type="button" className="btn green" disabled={!pin || fixed || !online} onClick={() => guess(pin)}>{mine.done ? '回答済み' : late ? '時間切れ' : '回答する'}</button>}
+        {!open && host && mine.done && !timeLimit && <Next className="btn" onClick={() => send({ type: 'close' })}>待たずに答え合わせへ進む</Next>}
         {open && (round + 1 === rounds
           ? <Next onClick={() => { if (host) send({ type: 'next' }); else { setOver(true); scrollTo(0, 0) } }}>最終結果を見る</Next>
           : host ? <Next onClick={() => send({ type: 'next' })}>次のラウンドへ</Next> : <p className="quiet">ホストが次のラウンドを開始するのを待っています</p>)}
@@ -102,7 +105,8 @@ export default function Room({ id }) {
     )
   }
 
-  const start = () => send({ type: 'start' })
+  // 先に最終結果を開いた人がホストになったときは、部屋がまだ答え合わせの途中なので、終わらせてから始める
+  const start = () => { if (phase === 'reveal') send({ type: 'next' }); send({ type: 'start' }) }
   if (phase !== 'lobby') {
     return (
       <Shell narrow>

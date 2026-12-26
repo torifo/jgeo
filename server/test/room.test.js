@@ -296,6 +296,23 @@ test('一瞬切れて戻った人を置いて、答え合わせに進まない',
   assert.equal(room.state().results.filter(r => r.points === 5000).length, 2);
 });
 
+test('切れた人を待つ間に別の人が自分で出ても、6 秒で答え合わせに進む', t => {
+  const { room, tick } = setup(t, { timeLimit: 0 });
+  const a = room.join('あ');
+  const b = room.join('い');
+  const c = room.join('う');
+  room.handle(a.playerId, start);
+  room.handle(a.playerId, guess);
+  room.leave(b.playerId);
+  tick(1000);
+  room.handle(c.playerId, { type: 'leave' });
+  tick(150);
+  tick(4849);
+  assert.equal(room.phase, 'play');
+  tick(1);
+  assert.equal(room.phase, 'reveal');
+});
+
 test('前の問題のピンが遅れて届いても、いまの問題の答えにしない', t => {
   const { room } = setup(t);
   const a = room.join('あ');
@@ -328,11 +345,12 @@ test('既定値、名前の重複、親と phase による操作制限', t => {
   assert.equal(room.state().endsIn, 30_000);
   room.handle(a.playerId, start);
   room.handle(a.playerId, next);
-  for (const [lat, lng] of [[NaN, 0], ['0', 0], [0, null], [91, 0], [-91, 0], [0, -181], [0, 181]]) {
+  for (const [lat, lng] of [[NaN, 0], ['0', 0], [0, null], [91, 0], [-91, 0], [0, -361], [0, 361]]) {
     room.handle(a.playerId, { type: 'guess', lat, lng });
   }
   assert.equal(events.length, 2);
-  room.handle(a.playerId, { type: 'guess', lat: -90, lng: 180 });
+  // 地図を引くと、東経 180 度より右も押せる
+  room.handle(a.playerId, { type: 'guess', lat: -90, lng: 199 });
   assert.equal(events.at(-1).type, 'guessed');
 });
 

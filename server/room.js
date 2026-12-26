@@ -125,11 +125,12 @@ export class Room {
     if (quit) free();
     else player.seatTimer = this.clock.setTimeout(free, this.times[invite ? 'lobbySeat' : 'seat']);
     this.presenceChanged();
+    if (quit) return;
     // 一瞬切れただけの人を置いて答え合わせに進まないよう、少し待ってから数え直す
     this.clock.clearTimeout(this.backTimer);
     this.backTimer = this.clock.setTimeout(() => {
       if (this.phase === 'play') this.checkGuesses();
-    }, quit ? 0 : this.times.back);
+    }, this.times.back);
   }
 
   handle(id, msg) {
@@ -140,7 +141,7 @@ export class Room {
       const { lat, lng, round = this.round } = msg;
       // 裏に回っていた端末が、前の問題のピンを遅れて送ってくることがある
       if (round !== this.round) return;
-      if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lng) || Math.abs(lng) > 180) return;
+      if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lng) || Math.abs(lng) > 360) return;
       if (this.endsAt !== null && this.clock.now() >= this.endsAt + this.times.grace) return this.reveal();
       player.guess = { lat, lng };
       this.checkGuesses(id);
