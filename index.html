@@ -2,13 +2,32 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>JGeo - 日本版ジオゲッサー</title>
-    <meta name="description" content="街角の写真を見て、47 都道府県のどこかを当てるゲーム。1 人でも、1 台を回して 2〜4 人でも、リンクを送って離れた人とも遊べます。" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>JGeo｜日本の場所当てゲーム（無料・登録なし）</title>
+    <meta name="description" content="街角の 360 度写真を見て、47 都道府県のどこかを地図で当てる無料のゲーム。1 人でも、1 台を順番に使って 2〜4 人でも、リンクを送って離れた 100 人とも遊べます。全国・地方・都道府県から範囲を選べます。" />
+    <link rel="canonical" href="https://jgeo.opus.riumu.net/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="JGeo" />
+    <meta property="og:title" content="JGeo｜ここは、日本のどこでしょう" />
+    <meta property="og:description" content="街角の写真を見回して、日本のどこかを地図で当てる無料のゲーム。登録なしで遊べます。" />
+    <meta property="og:url" content="https://jgeo.opus.riumu.net/" />
+    <meta property="og:image" content="https://jgeo.opus.riumu.net/og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#1a1f25" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-full.png" />
+    <link rel="manifest" href="/manifest.json" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- 画面が動き出すと入れ替わる。それまでの間と、画面を動かさずに読む相手のための文 -->
+    <div id="root">
+      <main class="page">
+        <h1>JGeo　日本の場所当てゲーム</h1>
+        <p>街角の 360 度写真を見回して、そこが日本のどこかを地図で当てる無料のゲームです。47 都道府県の約 2,900 か所から 5 問が出ます。1 人で遊ぶソロプレイ、1 台を順番に使うローカルマルチ、リンクで集まって 100 人まで遊べるオンラインマルチがあります。登録はいりません。</p>
+        <p><a href="/about/">遊び方とこのサイトについて</a></p>
+      </main>
+    </div>
+    <noscript><p style="padding: 24px">JGeo で遊ぶには、ブラウザーの設定で JavaScript を使えるようにしてください。</p></noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

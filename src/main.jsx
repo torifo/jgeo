@@ -1,11 +1,12 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import './index.css'
-import './App.css'
+import 'leaflet/dist/leaflet.css'
+import './styles.css'
 import App from './App.jsx'
+import Guard from './ui/Guard.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    <Guard><App /></Guard>
   </StrictMode>,
 )

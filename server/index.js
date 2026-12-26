@@ -1,395 +1,170 @@
 import express from 'express';
-import { createServer } from 'http';
-import { WebSocketServer } from 'ws';
-import { nanoid } from 'nanoid';
-import { readFileSync } from 'fs';
-import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
+import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { customAlphabet } from 'nanoid';
+import { WebSocket, WebSocketServer } from 'ws';
+import { unpack } from '../shared/game.js';
+import { Room } from './room.js';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const locations = JSON.parse(readFileSync(join(__dirname, '..', 'src', 'data', 'locations.json'), 'utf-8'));
+const generateId = customAlphabet('ABCDEFGHJKMNPQRSTUVWXYZ23456789', 6);
+const MAX_ROOMS = 300;
+const MAX_ROOMS_PER_IP = 20;
+const MAX_CONNECTIONS = 1000;
+const MAX_PER_IP = 150;
+const MAX_BUFFER = 1024 * 1024;
+const TIMES = { creationWindow: 60_000, messageWindow: 5000, ping: 25_000 };
 
-const app = express();
-app.use(express.json());
-
-// CORS
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Headers', 'Content-Type');
-  res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  if (req.method === 'OPTIONS') return res.sendStatus(200);
-  next();
-});
-
-const TOTAL_ROUNDS = 5;
-const MAX_ROOMS = 1000;
-const EMPTY_ROOM_MS = 10 * 60 * 1000;
-const rooms = new Map();
-
-const toTimeLimit = (value) => (Number.isFinite(value) ? Math.min(Math.max(value, 0), 600) : 0);
-
-function generateRoomId() {
-  return nanoid(6).toUpperCase();
+function loadSpots() {
+  const path = new URL('../shared/packs/street.json', import.meta.url);
+  return unpack(JSON.parse(readFileSync(path, 'utf8')));
 }
 
-function shuffleAndPick(arr, count) {
-  const shuffled = [...arr].sort(() => Math.random() - 0.5);
-  return shuffled.slice(0, count);
+function address(req) {
+  return req.headers['x-real-ip'] || req.socket.remoteAddress;
 }
 
-function broadcastToRoom(roomId, message, excludeWs = null) {
-  const room = rooms.get(roomId);
-  if (!room) return;
-  const data = JSON.stringify(message);
-  for (const player of room.players.values()) {
-    if (player.ws && player.ws !== excludeWs && player.ws.readyState === 1) {
-      player.ws.send(data);
-    }
+function sameHost(req) {
+  if (req.headers.origin === undefined) return true;
+  try {
+    const origin = new URL(req.headers.origin);
+    return ['http:', 'https:'].includes(origin.protocol) && origin.host === req.headers.host?.toLowerCase();
+  } catch {
+    return false;
   }
 }
 
-function sendTo(ws, message) {
-  if (ws.readyState === 1) {
-    ws.send(JSON.stringify(message));
-  }
-}
-
-function getRoomState(room) {
-  return {
-    type: 'room_state',
-    roomId: room.id,
-    hostId: room.hostId,
-    players: Array.from(room.players.values()).map((p) => ({
-      id: p.id,
-      name: p.name,
-      connected: !!p.ws,
-    })),
-    gameStarted: room.gameStarted,
-    timeLimit: room.timeLimit,
-  };
-}
-
-function getConnectedPlayerIds(room) {
-  const ids = [];
-  for (const p of room.players.values()) {
-    if (p.ws) ids.push(p.id);
-  }
-  return ids;
-}
-
-function checkAllGuessed(room) {
-  const round = room.currentRound;
-  const guesses = room.guesses.get(round);
-  if (!guesses) return false;
-  for (const player of room.players.values()) {
-    if (player.ws && !guesses.has(player.id)) return false;
-  }
+function allow(history, limit, windowMs) {
+  const now = Date.now();
+  while (history.length && history[0] <= now - windowMs) history.shift();
+  if (history.length >= limit) return false;
+  history.push(now);
   return true;
 }
 
-function forceSubmitRemaining(room) {
-  const round = room.currentRound;
-  if (!room.guesses.has(round)) {
-    room.guesses.set(round, new Map());
-  }
-  const roundGuesses = room.guesses.get(round);
-
-  for (const player of room.players.values()) {
-    if (player.ws && !roundGuesses.has(player.id)) {
-      // Player didn't guess in time -> 0 points
-      roundGuesses.set(player.id, { lat: 0, lng: 0, distance: null, score: 0, timedOut: true });
-    }
-  }
+function send(ws, data) {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  if (ws.bufferedAmount > MAX_BUFFER) return ws.terminate();
+  ws.send(data);
+  if (ws.bufferedAmount > MAX_BUFFER) ws.terminate();
 }
 
-function startRoundTimer(room) {
-  clearTimeout(room.roundTimer);
-  if (!room.timeLimit || room.timeLimit <= 0) return;
+export function createGameServer({ spots = loadSpots(), times } = {}) {
+  const durations = { ...TIMES, ...times };
+  const rooms = new Map();
+  const creations = new Map();
+  const connections = new Map();
+  const app = express();
+  const server = createServer(app);
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 
-  room.roundTimer = setTimeout(() => {
-    // Time's up - force submit for anyone who hasn't guessed
-    forceSubmitRemaining(room);
-    broadcastToRoom(room.id, { type: 'time_up' });
-    processRoundResults(room);
-  }, (room.timeLimit + 1) * 1000); // +1 second buffer for network latency
-}
+  app.post('/api/rooms', express.json(), (req, res) => {
+    if (rooms.size >= MAX_ROOMS) return res.sendStatus(503);
+    const ip = address(req);
+    const history = creations.get(ip) ?? [];
+    let own = 0;
+    for (const entry of rooms.values()) if (entry.ip === ip) own++;
+    if (own >= MAX_ROOMS_PER_IP || !allow(history, 20, durations.creationWindow)) return res.sendStatus(429);
+    creations.set(ip, history);
 
-function processRoundResults(room) {
-  clearTimeout(room.roundTimer);
-  const round = room.currentRound;
-  const guesses = room.guesses.get(round);
-  const location = room.locations[round];
-
-  if (!guesses) return;
-
-  // Prevent double processing
-  if (!room._roundProcessed) room._roundProcessed = {};
-  if (room._roundProcessed[round]) return;
-  room._roundProcessed[round] = true;
-
-  const results = [];
-  for (const [playerId, guess] of guesses.entries()) {
-    const player = room.players.get(playerId);
-    results.push({
-      playerId,
-      playerName: player?.name || 'Unknown',
-      lat: guess.lat,
-      lng: guess.lng,
-      distance: guess.distance,
-      score: guess.score,
-      timedOut: guess.timedOut || false,
+    let roomId;
+    do { roomId = generateId(); } while (rooms.has(roomId));
+    const peers = new Map();
+    const room = new Room(roomId, req.body ?? {}, {
+      spots, times,
+      emit(message) {
+        const data = JSON.stringify(message);
+        for (const ws of peers.values()) send(ws, data);
+      },
+      // 消した部屋にあとから切断が届いても、席の時計を動かさない
+      expire: () => { rooms.delete(roomId); peers.clear(); },
     });
-  }
+    rooms.set(roomId, { room, peers, ip });
+    res.json({ roomId });
+  });
 
-  // Update cumulative scores
-  for (const r of results) {
-    const player = room.players.get(r.playerId);
-    if (player) {
-      player.totalScore = (player.totalScore || 0) + r.score;
+  server.on('upgrade', (req, socket, head) => {
+    if (req.url.split('?')[0] !== '/ws' || !sameHost(req)) return socket.destroy();
+    const ip = address(req);
+    const count = connections.get(ip) ?? 0;
+    if (count >= MAX_PER_IP || wss.clients.size >= MAX_CONNECTIONS) return socket.destroy();
+    wss.handleUpgrade(req, socket, head, ws => {
+      connections.set(ip, count + 1);
+      ws.alive = true;
+      ws.on('pong', () => { ws.alive = true; });
+      // 不正なフレームの切断は ws が行うため、例外をプロセスに伝えない。
+      ws.on('error', () => {});
+      const messages = [];
+      let entry, playerId;
+      ws.on('message', (raw, binary) => {
+        if (ws.readyState !== WebSocket.OPEN) return;
+        if (!allow(messages, 30, durations.messageWindow)) return ws.terminate();
+        if (binary) return;
+        let msg;
+        try {
+          msg = JSON.parse(raw);
+        } catch {
+          return;
+        }
+        if (typeof msg?.type !== 'string') return;
+        if (entry) {
+          if (entry.peers.get(playerId) === ws) entry.room.handle(playerId, msg);
+          return;
+        }
+        if (msg.type !== 'join' || typeof msg.roomId !== 'string' || typeof msg.name !== 'string'
+          || (msg.token !== undefined && typeof msg.token !== 'string')) return;
+        const target = rooms.get(msg.roomId.toUpperCase());
+        if (!target) {
+          send(ws, JSON.stringify({ type: 'error', code: 'none', message: 'ルームが見つかりません。' }));
+          return;
+        }
+        const reply = target.room.join(msg.name, msg.token);
+        if (reply.type === 'joined') {
+          entry = target;
+          playerId = reply.playerId;
+          const previous = entry.peers.get(playerId);
+          entry.peers.set(playerId, ws);
+          // 同じ席を別のタブが開いた。画面はこの番号を見て、つなぎ直しをやめる
+          previous?.close(4001);
+        }
+        send(ws, JSON.stringify(reply));
+      });
+      ws.on('close', () => {
+        const left = connections.get(ip) - 1;
+        if (left) connections.set(ip, left);
+        else connections.delete(ip);
+        // 再接続で交代した古い接続の close は、今の席に反映しない。
+        if (entry?.peers.get(playerId) !== ws) return;
+        entry.peers.delete(playerId);
+        entry.room.leave(playerId);
+      });
+    });
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (!ws.alive || ws.bufferedAmount > MAX_BUFFER) {
+        ws.terminate();
+      } else if (ws.readyState === WebSocket.OPEN) {
+        ws.alive = false;
+        ws.ping();
+      }
     }
-  }
+    const cutoff = Date.now() - durations.creationWindow;
+    for (const [ip, history] of creations) {
+      if (history.at(-1) <= cutoff) creations.delete(ip);
+    }
+  }, durations.ping);
 
-  results.sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity));
-
-  const message = {
-    type: 'round_result',
-    round,
-    location: { lat: location.lat, lng: location.lng, prefecture: location.prefecture, hint: location.hint },
-    results,
-  };
-
-  broadcastToRoom(room.id, message);
-
-  if (round + 1 >= TOTAL_ROUNDS) {
-    const finalScores = Array.from(room.players.values())
-      .map((p) => ({ playerId: p.id, playerName: p.name, totalScore: p.totalScore || 0 }))
-      .sort((a, b) => b.totalScore - a.totalScore);
-
-    setTimeout(() => {
-      broadcastToRoom(room.id, { type: 'game_end', finalScores });
-    }, 500);
-  }
+  server.on('close', () => {
+    clearInterval(heartbeat);
+    for (const { room } of rooms.values()) room.dispose();
+    wss.close();
+  });
+  return server;
 }
 
-// REST API
-app.post('/api/rooms', (req, res) => {
-  if (rooms.size >= MAX_ROOMS) return res.status(503).json({ error: 'Too many rooms' });
-  const roomId = generateRoomId();
-  const timeLimit = toTimeLimit(req.body.timeLimit);
-  rooms.set(roomId, {
-    id: roomId,
-    hostId: null,
-    players: new Map(),
-    gameStarted: false,
-    locations: [],
-    currentRound: 0,
-    guesses: new Map(),
-    timeLimit,
-    roundTimer: null,
-  });
-  // 誰も入らないままの部屋は残さない（入ったあとの部屋は、全員が切れたときに消える）
-  setTimeout(() => {
-    if (rooms.get(roomId)?.players.size === 0) rooms.delete(roomId);
-  }, EMPTY_ROOM_MS);
-  res.json({ roomId });
-});
-
-app.get('/api/rooms/:roomId', (req, res) => {
-  const room = rooms.get(req.params.roomId.toUpperCase());
-  if (!room) return res.status(404).json({ error: 'Room not found' });
-  res.json(getRoomState(room));
-});
-
-// WebSocket
-const server = createServer(app);
-const wss = new WebSocketServer({ server, maxPayload: 4096 });
-
-wss.on('connection', (ws) => {
-  let playerId = null;
-  let currentRoomId = null;
-
-  // 壊れたフレームや大きすぎるメッセージは error になる。受け手が無いとプロセスごと落ちる（切断は ws がする）
-  ws.on('error', () => {});
-
-  ws.on('message', (raw) => {
-    let msg;
-    try {
-      msg = JSON.parse(raw);
-    } catch {
-      return;
-    }
-    if (!msg) return;
-
-    if (msg.type === 'join') {
-      const roomId = String(msg.roomId).toUpperCase();
-      const room = rooms.get(roomId);
-      if (!room) {
-        sendTo(ws, { type: 'error', message: 'ルームが見つかりません' });
-        return;
-      }
-      if (room.gameStarted) {
-        sendTo(ws, { type: 'error', message: 'ゲームは既に開始されています' });
-        return;
-      }
-      if (room.players.size >= 100) {
-        sendTo(ws, { type: 'error', message: 'ルームが満員です' });
-        return;
-      }
-
-      playerId = nanoid(10);
-      currentRoomId = roomId;
-
-      const player = {
-        id: playerId,
-        name: (typeof msg.playerName === 'string' && msg.playerName.slice(0, 40)) || 'ゲスト',
-        ws,
-        totalScore: 0,
-      };
-      room.players.set(playerId, player);
-
-      if (!room.hostId) {
-        room.hostId = playerId;
-      }
-
-      sendTo(ws, { type: 'joined', playerId, roomId });
-      broadcastToRoom(roomId, getRoomState(room));
-    }
-
-    if (msg.type === 'start_game') {
-      if (!currentRoomId) return;
-      const room = rooms.get(currentRoomId);
-      if (!room || room.hostId !== playerId) return;
-      if (room.players.size < 1) return;
-
-      // Update timeLimit if provided by host
-      if (msg.timeLimit !== undefined) {
-        room.timeLimit = toTimeLimit(msg.timeLimit);
-      }
-
-      room.gameStarted = true;
-      room.locations = shuffleAndPick(locations, TOTAL_ROUNDS);
-      room.currentRound = 0;
-      room.guesses = new Map();
-      room._roundProcessed = {};
-
-      const firstLocation = room.locations[0];
-      broadcastToRoom(currentRoomId, {
-        type: 'game_start',
-        round: 0,
-        totalRounds: TOTAL_ROUNDS,
-        timeLimit: room.timeLimit,
-        location: { imageId: firstLocation.imageId, type: firstLocation.type, imageUrl: firstLocation.imageUrl },
-      });
-
-      startRoundTimer(room);
-    }
-
-    if (msg.type === 'submit_guess') {
-      if (!currentRoomId || !playerId) return;
-      const room = rooms.get(currentRoomId);
-      if (!room || !room.gameStarted || room.currentRound >= TOTAL_ROUNDS) return;
-      if (!Number.isFinite(msg.lat) || !Number.isFinite(msg.lng)) return;
-
-      const round = room.currentRound;
-      if (!room.guesses.has(round)) {
-        room.guesses.set(round, new Map());
-      }
-      const roundGuesses = room.guesses.get(round);
-      if (roundGuesses.has(playerId)) return; // Already guessed
-
-      const location = room.locations[round];
-      const dist = haversineDistance(msg.lat, msg.lng, location.lat, location.lng);
-      const score = Math.round(5000 * Math.exp(-dist / 2000));
-
-      roundGuesses.set(playerId, { lat: msg.lat, lng: msg.lng, distance: dist, score });
-
-      // Broadcast guess count
-      broadcastToRoom(currentRoomId, {
-        type: 'player_guessed',
-        playerId,
-        guessedCount: roundGuesses.size,
-        totalPlayers: getConnectedPlayerIds(room).length,
-      });
-
-      if (checkAllGuessed(room)) {
-        processRoundResults(room);
-      }
-    }
-
-    if (msg.type === 'next_round') {
-      if (!currentRoomId) return;
-      const room = rooms.get(currentRoomId);
-      if (!room || room.hostId !== playerId || room.currentRound >= TOTAL_ROUNDS) return;
-
-      room.currentRound += 1;
-      if (room.currentRound < TOTAL_ROUNDS) {
-        const nextLocation = room.locations[room.currentRound];
-        broadcastToRoom(currentRoomId, {
-          type: 'next_round',
-          round: room.currentRound,
-          totalRounds: TOTAL_ROUNDS,
-          timeLimit: room.timeLimit,
-          location: { imageId: nextLocation.imageId, type: nextLocation.type, imageUrl: nextLocation.imageUrl },
-        });
-
-        startRoundTimer(room);
-      }
-    }
-  });
-
-  ws.on('close', () => {
-    if (currentRoomId && playerId) {
-      const room = rooms.get(currentRoomId);
-      if (room) {
-        const player = room.players.get(playerId);
-        if (player) {
-          player.ws = null;
-        }
-
-        // If host disconnected, assign new host
-        if (room.hostId === playerId) {
-          for (const p of room.players.values()) {
-            if (p.ws) {
-              room.hostId = p.id;
-              break;
-            }
-          }
-        }
-
-        // If all disconnected, clean up room after delay
-        const allDisconnected = Array.from(room.players.values()).every((p) => !p.ws);
-        if (allDisconnected) {
-          clearTimeout(room.roundTimer);
-          setTimeout(() => {
-            const r = rooms.get(currentRoomId);
-            if (r && Array.from(r.players.values()).every((p) => !p.ws)) {
-              rooms.delete(currentRoomId);
-            }
-          }, 60000);
-        } else {
-          broadcastToRoom(currentRoomId, getRoomState(room));
-
-          // Check if remaining players all guessed
-          if (room.gameStarted && checkAllGuessed(room)) {
-            processRoundResults(room);
-          }
-        }
-      }
-    }
-  });
-});
-
-function haversineDistance(lat1, lng1, lat2, lng2) {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLng = ((lng2 - lng1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const port = process.env.PORT || 3101;
+  createGameServer().listen(port, () => console.log(`JGeo server running on port ${port}`));
 }
-
-const PORT = process.env.PORT || 3101;
-server.listen(PORT, () => {
-  console.log(`JGeo server running on port ${PORT}`);
-});

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://jgeo.opus.riumu.net/sitemap.xml

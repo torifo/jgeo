@@ -1,109 +1,34 @@
-import { useState, useEffect } from 'react';
-import Game from './components/Game';
-import ModeSelect from './components/ModeSelect';
-import LocalMultiGame from './components/LocalMultiGame';
-import OnlineLobby from './components/OnlineLobby';
-import OnlineMultiGame from './components/OnlineMultiGame';
-import { useWebSocket } from './hooks/useWebSocket';
+import { useEffect, useMemo } from 'react'
+import { today } from '../shared/game.js'
+import { useRoute } from './lib/route.js'
+import { useStore } from './lib/store.js'
+import { readSent } from './lib/text.js'
+import Home from './pages/Home.jsx'
+import Local from './pages/Local.jsx'
+import Play from './pages/Play.jsx'
+import Record from './pages/Record.jsx'
+import Room, { Create, Join } from './pages/Room.jsx'
+
+// ルームのリンク（?room=番号）で来た人を、そのルームへ
+const invited = new URLSearchParams(location.search).get('room')
+if (invited) history.replaceState(null, '', `${location.pathname}#/room/${encodeURIComponent(invited)}`)
+
+const TITLES = { play: 'ソロプレイ', daily: 'きょうの 5 問', c: '同じ 5 問で勝負', local: 'ローカルマルチ', room: 'オンラインマルチ', join: 'オンラインマルチ', record: '記録' }
+const TOP = document.title
 
 export default function App() {
-  const [mode, setMode] = useState('select'); // 'select' | 'solo' | 'local' | 'online-lobby' | 'online-game'
-  const [localPlayers, setLocalPlayers] = useState([]);
-  const [timeLimit, setTimeLimit] = useState(30);
-  const ws = useWebSocket();
-
-  // URLパラメータでルーム直接参加
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const roomParam = params.get('room');
-    if (roomParam) {
-      setMode('online-lobby');
-      window.history.replaceState({}, '', window.location.pathname);
-      handleModeSelect({ mode: 'online-lobby', action: 'join', roomId: roomParam.toUpperCase(), playerName: 'ゲスト', timeLimit: 30 });
-    }
-  }, []);
-
-  // Watch for game_start from server
-  useEffect(() => {
-    if (ws.gameState && mode === 'online-lobby') {
-      setMode('online-game');
-    }
-  }, [ws.gameState, mode]);
-
-  const handleModeSelect = async (selection) => {
-    if (selection.timeLimit !== undefined) {
-      setTimeLimit(selection.timeLimit);
-    }
-    switch (selection.mode) {
-      case 'solo':
-        setMode('solo');
-        break;
-      case 'local':
-        setLocalPlayers(selection.players);
-        setMode('local');
-        break;
-      case 'online-lobby':
-        if (selection.action === 'create') {
-          const roomId = await ws.createRoom(selection.timeLimit);
-          ws.joinRoom(roomId, selection.playerName);
-        } else {
-          ws.joinRoom(selection.roomId, selection.playerName);
-        }
-        setMode('online-lobby');
-        break;
-    }
-  };
-
-  const handleBackToSelect = () => {
-    ws.disconnect();
-    setMode('select');
-  };
-
-  const showHeader = mode === 'select';
-
-  return (
-    <div className="h-full flex flex-col">
-      {showHeader && (
-        <header className="bg-gray-900 text-white px-4 py-2 flex items-center justify-between border-b border-gray-700">
-          <h1 className="text-xl font-bold">
-            🗾 JGeo <span className="text-sm font-normal text-gray-400">- 日本版ジオゲッサー</span>
-          </h1>
-        </header>
-      )}
-      <main className="flex-1 min-h-0">
-        {mode === 'select' && <ModeSelect onSelectMode={handleModeSelect} />}
-
-        {mode === 'solo' && <Game onBack={handleBackToSelect} timeLimit={timeLimit} />}
-
-        {mode === 'local' && (
-          <LocalMultiGame players={localPlayers} onBack={handleBackToSelect} timeLimit={timeLimit} />
-        )}
-
-        {mode === 'online-lobby' && (
-          <OnlineLobby
-            roomState={ws.roomState}
-            playerId={ws.playerId}
-            roomId={ws.roomId}
-            error={ws.error}
-            onStartGame={() => ws.startGame(timeLimit)}
-            onBack={handleBackToSelect}
-          />
-        )}
-
-        {mode === 'online-game' && (
-          <OnlineMultiGame
-            playerId={ws.playerId}
-            roomState={ws.roomState}
-            gameState={ws.gameState}
-            roundResult={ws.roundResult}
-            gameEnd={ws.gameEnd}
-            guessedInfo={ws.guessedInfo}
-            onSubmitGuess={ws.submitGuess}
-            onNextRound={ws.nextRound}
-            onBack={handleBackToSelect}
-          />
-        )}
-      </main>
-    </div>
-  );
+  const [page, a, b, c, d] = useRoute()
+  const { name, range, time } = useStore()
+  const sent = useMemo(() => page === 'c' ? readSent([a, b, c, d]) : null, [page, a, b, c, d])
+  useEffect(() => { document.title = TITLES[page] ? `${TITLES[page]}｜JGeo` : TOP }, [page])
+  if (page === 'play') return <Play key="play" range={range} time={time} />
+  if (page === 'daily') return <Play key="daily" range="jp" time={time} date={today()} />
+  if (sent) return <Play key={c} {...sent} />
+  if (page === 'local') return <Local />
+  if (page === 'record') return <Record />
+  if (page === 'join') return <Join />
+  if (page === 'room' && !a) return <Create />
+  // リンクで来た人には、先に名前を聞く
+  if (page === 'room') return name ? <Room key={a} id={a.toUpperCase()} /> : <Join code={a.toUpperCase()} />
+  return <Home />
 }

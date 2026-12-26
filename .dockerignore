@@ -1,5 +1,5 @@
 # Dependencies
-node_modules
+**/node_modules
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -20,6 +20,11 @@ dist
 # Documentation
 README.md
 docs
+
+# 問題データや書体を作る道具と試験
+tools
+server/test
+shared/test
 
 # Docker
 Dockerfile
