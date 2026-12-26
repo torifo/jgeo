@@ -17,10 +17,10 @@ def spread(rows, per_pref, apart):
 
 
 def street():
-    rows = [p for p in load('judged_street.json') if p['look'] != 'drop']
+    rows = [p for p in load('judged_street.json') if p['look'] in ('rich', 'plain')]
     rows.sort(key=lambda p: (p['look'] != 'rich', -(p['q'] or 0)))
     out = spread(rows, 90, 2)
-    famous = [q for q in load('places.json') if q['kind'] != 'town' and q['links'] >= 12]
+    famous = [q for q in load('places.json') if q['kind'] != 'town' and q['links'] >= 8]
     for p in out:
         close = any(abs(p['lat'] - q['lat']) < .009 and abs(p['lng'] - q['lng']) < .011 for q in famous)
         p |= {'id': p['image'], 'place': p['muni'], 'level': 1 if p['look'] == 'rich' and close else 2 if p['look'] == 'rich' else 3}

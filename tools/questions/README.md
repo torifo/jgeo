@@ -12,11 +12,11 @@ PY=~/dev/data/jgeo/venv/bin/python
 uv pip install --python "$PY" -r tools/questions/requirements.txt
 "$PY" tools/questions/places.py   # Wikidata から有名な場所を集める（places.json）
 "$PY" tools/questions/street.py   # 県ごとに写真を選び、enrich.py で県と市区町村の名前を付ける（street.json）
-"$PY" tools/questions/judge.py    # 40 枚ずつの一覧を見て、手がかりの多さを判定する（judged_street.json）
+"$PY" tools/questions/judge.py    # 24 枚ずつの一覧を見て、手がかりの多さを判定する（judged_street.json）
 "$PY" tools/questions/pack.py     # 近すぎる写真を間引き、難しさを決めて書き出す
 ```
 
-`pack.py` は `shared/packs/street.json` に `id, lat, lng, pref, level, place` の順で問題を書く。`place` は市区町村の名前（`muni`）。手がかりの多い写真は、有名な場所（`places.json` のうち市区町村の中心を除き、`links` が 12 以上）の近くなら難しさ 1、それ以外なら 2。ふつうの写真は 3 にする。
+`pack.py` は `shared/packs/street.json` に `id, lat, lng, pref, level, place` の順で問題を書く。`place` は市区町村の名前（`muni`）。手がかりの多い写真は、有名な場所（`places.json` のうち市区町村の中心を除き、`links` が 8 以上）の近くなら難しさ 1、それ以外なら 2。ふつうの写真は 3 にする。
 
 `src/lib/areas.json` には、答える地図に使う県ごとの四角を、選んだ問題の座標から南端・西端・北端・東端の順で書く。
 

@@ -74,6 +74,8 @@ test('問題データは番号が重ならず、日本の中にあり、市区�
     assert.ok(q.place.trim(), q.id)
     assert.ok([1, 2, 3].includes(q.level), q.id)
   }
+  // 県だけを選んでも続けて遊べて、写真が消えていたときの替えも見つかる数
+  for (const { code } of PREFS) assert.ok(spots.filter((q) => q.pref === code).length >= 15, code)
 })
 
 test('順位は、同じ点なら同じ数字。上位と自分だけを抜き出しても、数字は変わらない', () => {
