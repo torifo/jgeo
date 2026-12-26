@@ -119,9 +119,9 @@ main:focus { outline: 0; }
 .credit { position: absolute; left: 0; bottom: 0; display: flex; align-items: flex-end; min-height: 44px; font-size: 12px; line-height: 1.6; text-decoration: none; }
 .credit span { padding: 2px 8px; background: rgb(18 23 28 / .62); }
 .turn .round { position: absolute; right: 10px; bottom: 10px; }
-.menu { display: grid; gap: 10px; align-content: center; width: min(100%, 560px); margin: 0 auto; padding: 14px var(--gap) 18px; }
+.menu { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: center; width: min(100%, 560px); margin: 0 auto; padding: 14px var(--gap) 18px; }
 .menu > p { font-size: 15px; line-height: 1.6; color: var(--soft); }
-.btn.daily small { margin-left: auto; }
+.btn.daily small { margin-left: auto; white-space: normal; word-break: keep-all; text-align: right; }
 .menu hr { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid var(--road-3); }
 @media (min-width: 900px) {
   .gate { grid-template-columns: minmax(0, 1fr) 400px; height: clamp(580px, calc(100svh - 56px), 780px); }
@@ -165,7 +165,8 @@ main:focus { outline: 0; }
 .got p:first-child { font-size: 16px; } .got p:first-child b { font-size: 20px; color: var(--far); }
 .got p:last-child { font-size: 19px; } .got p:last-child b { font-size: 27px; color: var(--gain); }
 @keyframes up { from { translate: 0 12px; opacity: 0; } }
-.results { display: grid; gap: 2px; max-height: 26svh; overflow-y: auto; font-size: 15px; }
+/* 長い名前は … で切り、点を画面の外に押し出さない */
+.results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-height: 26svh; overflow-y: auto; font-size: 15px; }
 .results li { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .results li > :last-child { margin-left: auto; white-space: nowrap; }
 /* 人数が多くても、自分の行はいつも見える */
@@ -174,6 +175,9 @@ main:focus { outline: 0; }
 .results .num b { color: var(--gain); }
 /* Mapillary の「道なりに進む」の操作は、上の表示とぶつからないよう、その下に置く */
 .photo .mapillary-sequence-container { top: 66px; }
+/* 地図を広げて写真が低くなると、写真の拡大・縮小のボタンが「やめる」のボタンの下に入る。指でもできるので、その間は出さない */
+.photo { container-type: size; }
+@container (max-height: 212px) { .mapillary-zoom-container { display: none; } }
 /* パソコンは右に 400px の地図。横にしたスマホも左右に並べる */
 @media (min-width: 1024px), (orientation: landscape) and (max-height: 500px) {
   .play { grid: 'photo map' minmax(0, 1fr) 'photo panel' auto / minmax(0, 1fr) min(400px, 46vw); }
@@ -202,7 +206,7 @@ main:focus { outline: 0; }
 .lobby .card { margin: 0; text-align: center; }
 .lobby .card .icon { display: none; }
 .lobby .code { font-size: 40px; font-weight: 700; line-height: 1.3; color: var(--yellow); margin: 0 0 12px .14em; }
-.people, .rank, .rounds, .list { display: grid; gap: 6px; margin-top: 10px; }
+.people, .rank, .rounds, .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 10px; }
 .people li, .rank li, .rounds a, .list li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 14px; border-radius: var(--r-s); background: var(--road-2); }
 .people li[data-off] { opacity: .5; }
 .people small, .rank small { flex: none; margin-left: -8px; color: var(--quiet); }
