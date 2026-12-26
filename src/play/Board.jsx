@@ -21,9 +21,17 @@ function Clock({ until, onEnd }) {
   return <p className="clock" data-hurry={left <= 5 || undefined} role="timer"><span className="hide">残り</span><b className="num">{Math.max(0, left)}</b>秒</p>
 }
 
+const sure = () => confirm('ゲームをやめて、モード選択に戻りますか？')
+
 // 遊ぶ画面。街角の写真・答える地図・下の欄。答え合わせも同じ画面のまま見せる
 export default function Board({ id, onReady, onBroken, note, until, onTimeUp, map, onQuit, children }) {
   const [big, setBig] = useState(false)
+  // 写真を回す指が画面の端にかかると、スマホの「戻る」が働く。聞かずにゲームを終わらせない（続けて 2 回戻ると、そのまま戻る）
+  useEffect(() => {
+    const ask = (e) => { if (e.navigationType === 'traverse' && e.cancelable && !sure()) e.preventDefault() }
+    window.navigation?.addEventListener('navigate', ask)
+    return () => window.navigation?.removeEventListener('navigate', ask)
+  }, [])
   return (
     <main className="play" data-big={big || undefined}>
       <h1 className="hide">ここは、日本のどこでしょう</h1>
@@ -32,7 +40,7 @@ export default function Board({ id, onReady, onBroken, note, until, onTimeUp, ma
         <div className="over">
           <div role="status">{note}</div>
           {until && <Clock key={until} until={until} onEnd={onTimeUp} />}
-          <button type="button" className="round" aria-label="ゲームをやめる" onClick={() => confirm('ゲームをやめて、モード選択に戻りますか？') && onQuit()}><Icon name="close" /></button>
+          <button type="button" className="round" aria-label="ゲームをやめる" onClick={() => sure() && onQuit()}><Icon name="close" /></button>
         </div>
       </div>
       <div className="map-pane">
