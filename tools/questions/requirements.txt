@@ -1,0 +1,7 @@
+geopandas
+mapbox-vector-tile
+numpy
+pillow
+requests
+shapely
+pyarrow
