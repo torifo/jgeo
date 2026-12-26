@@ -48,8 +48,10 @@ def sheet(n, rows):
 
 
 def judge(n, rows):
-    out = DATA / 'judge' / f'look_{n:03}.json'
-    if not out.exists():
+    out, ids = DATA / 'judge' / f'look_{n:03}.json', [p['image'] for p in rows]
+    # 写真を選び直すと、同じ番号の一覧でも中身が替わる。写真の並びが違う絵と判定は使わない
+    if not out.exists() or json.loads(out.read_text()).get('ids') != ids:
+        (DATA / 'sheet' / f'look_{n:03}.jpg').unlink(missing_ok=True)
         out.parent.mkdir(exist_ok=True)
         schema = DATA / 'judge' / 'schema.json'
         schema.write_text(json.dumps(SCHEMA))
@@ -57,8 +59,9 @@ def judge(n, rows):
         subprocess.run(['codex', 'exec', '--skip-git-repo-check', '-C', str(DATA / 'sheet'), '-s', 'read-only', '-m', 'gpt-6.1-sol',
                         '-c', 'model_reasoning_effort="medium"', '--output-schema', str(schema), '-o', str(tmp),
                         '-i', str(sheet(n, rows)), '-'], input=ASK, text=True, capture_output=True, timeout=600)
-        json.loads(tmp.read_text())   # 形が違えばここで止まり、次に流したときにやり直す
-        tmp.rename(out)
+        found = json.loads(tmp.read_text())   # 形が違えばここで止まり、次に流したときにやり直す
+        out.write_text(json.dumps(found | {'ids': ids}))
+        tmp.unlink()
         print(n, flush=True)
     return json.loads(out.read_text())
 
