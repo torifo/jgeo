@@ -44,11 +44,15 @@ export function useRoom(id, name) {
       }
     }
     connect()
-    // スマホで別のアプリから戻ったとき、待たずにつなぎ直す
-    const wake = () => { if (!document.hidden && live && socket.current.readyState > 1) { clearTimeout(timer); connect() } }
-    document.addEventListener('visibilitychange', wake)
+    // スマホで別のアプリから戻ったときと、電波が戻ったとき、待たずにつなぎ直す。Android は別のアプリへ移って 5 秒で接続を切り、
+    // その間に始めた接続は、戻っても 30 秒ほど止まったままになるので、つなぎかけのものも捨てる
+    const wake = () => {
+      if (document.hidden || !live || socket.current.readyState === 1) return
+      clearTimeout(timer); tries = 0; socket.current.close(); connect()
+    }
+    document.addEventListener('visibilitychange', wake); addEventListener('online', wake)
     return () => {
-      live = false; clearTimeout(timer); document.removeEventListener('visibilitychange', wake)
+      live = false; clearTimeout(timer); document.removeEventListener('visibilitychange', wake); removeEventListener('online', wake)
       // 自分で部屋を出たことを知らせる。知らせないと、戻るのを 30 秒待たれる
       if (socket.current.readyState === 1) socket.current.send(JSON.stringify({ type: 'leave' }))
       socket.current.close()

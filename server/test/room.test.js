@@ -207,14 +207,14 @@ test('途中で戻っても席と回答を保ち、親は接続中の最古参�
   assert.equal(room.phase, 'reveal');
 });
 
-test('別のアプリへ移っただけの進行役は、30 秒以内に戻れば進行役のまま', t => {
+test('招待を送りに別のアプリへ移った進行役は、3 分以内に戻れば進行役のまま', t => {
   const { room, tick } = setup(t);
   const a = room.join('あ');
   const b = room.join('い');
   room.leave(a.playerId);
-  tick(29_000);
+  tick(179_000);
   room.join('あ', a.token);
-  tick(60_000);
+  tick(300_000);
   assert.equal(room.hostId, a.playerId);
   room.handle(a.playerId, { type: 'leave' });
   assert.equal(room.hostId, b.playerId);
@@ -345,21 +345,39 @@ test('誰も入室しなかった部屋は 1 分で消す', t => {
   assert.equal(room.players.size, 0);
 });
 
-test('ロビーの席は 30 秒、部屋は全員の切断から 5 分で消し、復帰で削除を取り消す', t => {
+test('ロビーの席は 3 分、部屋は全員の切断から 30 分で消し、復帰で削除を取り消す', t => {
   const { room, tick, expire } = setup(t);
   const a = room.join('あ');
   room.leave(a.playerId);
-  tick(29_999);
+  tick(179_999);
   assert.deepEqual(room.join('あ', a.token), a);
   tick(1);
   assert.equal(room.players.size, 1);
   room.leave(a.playerId);
-  tick(30_000);
+  tick(180_000);
   assert.equal(room.players.size, 0);
-  tick(269_999);
+  tick(1_619_999);
   assert.equal(expire.mock.callCount(), 0);
-  tick(1);
+  // 遅れてリンクを開いた人が、進行役になって始められる
+  const b = room.join('い');
+  assert.equal(room.hostId, b.playerId);
+  room.leave(b.playerId);
+  tick(1_800_000);
   assert.equal(expire.mock.callCount(), 1);
+});
+
+test('自分で出たあとと、始まったあとの部屋は、だれもいなくなって 5 分で消す', t => {
+  for (const [begin, bye] of [[false, true], [true, false]]) {
+    const { room, tick, expire } = setup(t);
+    const a = room.join('あ');
+    if (begin) room.handle(a.playerId, start);
+    room.leave(a.playerId, bye);
+    tick(299_999);
+    assert.equal(expire.mock.callCount(), 0);
+    tick(1);
+    assert.equal(expire.mock.callCount(), 1);
+    t.mock.timers.reset();
+  }
 });
 
 test('全員が切れても制限時間内の復帰で続行できる', t => {

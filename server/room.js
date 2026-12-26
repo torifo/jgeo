@@ -6,6 +6,8 @@ const MAX_PLAYERS = 100;
 const DURATIONS = {
   second: 1000, grace: 1500, batch: 150, back: 6000,
   seat: 30_000, empty: 300_000, unused: 60_000,
+  // 始まる前は、招待を送りに別のアプリへ移った人と、あとからリンクを開く人を、長く待つ
+  lobbySeat: 180_000, lobbyEmpty: 1_800_000,
 };
 const systemClock = { now: Date.now, setTimeout, clearTimeout };
 
@@ -110,17 +112,18 @@ export class Room {
     if (!player?.on) return;
     player.on = false;
     player.leftAt = quit ? -Infinity : this.clock.now();
+    const invite = this.phase === 'lobby' && !quit;
     if (![...this.players.values()].some(p => p.on)) {
-      this.expiry = this.clock.setTimeout(() => this.dispose(), this.times.empty);
+      this.expiry = this.clock.setTimeout(() => this.dispose(), this.times[invite ? 'lobbyEmpty' : 'empty']);
     }
-    // 招待を送りに別のアプリへ移っただけの人から、席や進行役をすぐに取らない
+    // 切れただけの人から、席や進行役をすぐに取らない
     const free = () => {
       if (!player.total && !player.guess) this.players.delete(id);
       if (this.hostId === id) this.hostId = [...this.players.values()].find(p => p.on)?.id ?? null;
       this.presenceChanged();
     };
     if (quit) free();
-    else player.seatTimer = this.clock.setTimeout(free, this.times.seat);
+    else player.seatTimer = this.clock.setTimeout(free, this.times[invite ? 'lobbySeat' : 'seat']);
     this.presenceChanged();
     // 一瞬切れただけの人を置いて答え合わせに進まないよう、少し待ってから数え直す
     this.clock.clearTimeout(this.backTimer);
