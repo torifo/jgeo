@@ -30,7 +30,7 @@ uv pip install --python "$PY" -r tools/questions/requirements.txt
 - **県ごとの数**：手がかりの多い写真は 90 まで。ふつうの写真は、県の合計が 60 に届くまでだけ使う。問題どうしは 2 km 離し、60 に届かない県だけ 1 km まで詰める
 - **市外局番**：総務省の「[市外局番の一覧](https://www.soumu.go.jp/main_sosiki/joho_tsusin/top/tel_number/shigai_list.html)」の Word 版を、`textutil -convert txt` で `~/dev/data/jgeo/tel/shigai.txt` にしておく。市区町村の中で番号が分かれる所は、すべて並べる
 
-`pack.py` は `shared/packs/street.json` に `id, lat, lng, pref, level, place, tel` の順で問題を書く。`place` は市区町村の名前。
+`pack.py` は `shared/packs/street.json` に `id, lat, lng, pref, level, place, tel` の順で問題を書く。`place` は市区町村の名前。外れた問題は `old.json` に移し、前に送られたリンクのために残す。
 
 `src/lib/areas.json` には、答える地図に使う県ごとの四角を、選んだ問題の座標から南端・西端・北端・東端の順で書く。
 

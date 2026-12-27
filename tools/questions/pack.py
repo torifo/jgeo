@@ -36,11 +36,26 @@ def street():
     return spread(rows)
 
 
+COLS = ['id', 'lat', 'lng', 'pref', 'level', 'place', 'tel']
+
+
+def read(name):
+    path = PACKS / f'{name}.json'
+    v = json.loads(path.read_text()) if path.exists() else {'cols': COLS, 'rows': []}
+    return [dict(zip(v['cols'], r)) for r in v['rows']]
+
+
+def save(name, rows):
+    body = ',\n'.join(json.dumps([p[c] for c in COLS], ensure_ascii=False, separators=(',', ':')) for p in rows)
+    (PACKS / f'{name}.json').write_text(f'{{"cols":{json.dumps(COLS)},"rows":[\n{body}\n]}}\n')
+
+
 def write(rows):
-    cols = ['id', 'lat', 'lng', 'pref', 'level', 'place', 'tel']
     PACKS.mkdir(parents=True, exist_ok=True)
-    body = ',\n'.join(json.dumps([p[c] for c in cols], ensure_ascii=False, separators=(',', ':')) for p in rows)
-    (PACKS / 'street.json').write_text(f'{{"cols":{json.dumps(cols)},"rows":[\n{body}\n]}}\n')
+    # 外した問題も old.json に残す。前に送られた「同じ 5 問」のリンクを開けるように
+    now = {p['id'] for p in rows}
+    save('old', list({p['id']: p for p in read('old') + read('street') if p['id'] not in now}.values()))
+    save('street', rows)
     c = collections.Counter(p['pref'] for p in rows)
     print('street', len(rows), '県の最少', min(c.values()), '県の数', len(c), '難しさ', dict(sorted(collections.Counter(p['level'] for p in rows).items(), key=str)),
           (PACKS / 'street.json').stat().st_size // 1024, 'KB')

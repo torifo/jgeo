@@ -110,6 +110,12 @@ test('問題データは番号が重ならず、日本の中にあり、市区�
   for (const { code } of PREFS) assert.ok(spots.filter((q) => q.pref === code).length >= 30, code)
 })
 
+test('入れ替えで外した問題は、いまの問題と重ならず、前に送られたリンクで同じように使える', () => {
+  const old = unpack(JSON.parse(readFileSync(new URL('../packs/old.json', import.meta.url), 'utf8'))), now = new Set(spots.map((q) => q.id))
+  assert.ok(old.length > 1000)
+  assert.ok(old.every((q) => !now.has(q.id) && q.place && PREFS.some((p) => p.code === q.pref) && distanceKm(q, { lat: 36, lng: 138 }) < 2000))
+})
+
 test('順位は、同じ点なら同じ数字。上位と自分だけを抜き出しても、数字は変わらない', () => {
   const rows = ranked([10, 50, 50, 30, 20].map((points, id) => ({ id, points })))
   assert.deepEqual(rows.map((r) => [r.id, r.place]), [[1, 1], [2, 1], [3, 3], [4, 4], [0, 5]])

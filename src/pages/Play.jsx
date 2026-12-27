@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ROUNDS, distanceKm, pick, score, seeded } from '../../shared/game.js'
 import { PREFS, prefName } from '../../shared/prefs.js'
 import { areaOf } from '../lib/areas.js'
-import { loadSpots } from '../lib/packs.js'
+import { loadOld, loadSpots } from '../lib/packs.js'
 import { go } from '../lib/route.js'
 import { finish, hit, read } from '../lib/store.js'
 import { COLORS, kmText, ranked, rounded } from '../lib/text.js'
@@ -29,7 +29,8 @@ export default function Play({ players = [''], sent, ...rest }) {
   const begin = useCallback(async () => {
     try {
       const spots = await loadSpots()
-      const questions = sent ? sent.ids.map((id) => spots.find((q) => q.id === id)).filter(Boolean)
+      const find = (list) => sent.ids.map((id) => list.find((q) => q.id === id)).filter(Boolean)
+      const questions = sent ? find(find(spots).length === ROUNDS ? spots : [...spots, ...await loadOld()])
         : pick(spots, date ? { range, random: seeded(date) } : { range, avoid: read().seen })
       if (questions.length < ROUNDS) throw new Error('old')
       setGame({ questions, n: 0, rows: [], pin: null, ready: false, start: null })
