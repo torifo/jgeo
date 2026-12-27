@@ -23,6 +23,7 @@ jobs:
 
       - name: Test
         run: |
+          npm ci
           npm test
           npm ci --prefix server
           npm test --prefix server
