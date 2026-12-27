@@ -1,4 +1,4 @@
-"""Wikidata（CC0）から、街角の難しさを決めるために有名な場所を集める。"""
+"""Wikidata（CC0）から、難しさを決めるための有名な場所（places.json）と、街並みの写真を探す目印の駅と市区町村（centers.json）を集める。"""
 import re
 
 from common import save, sparql
@@ -13,9 +13,9 @@ KINDS = {
 }
 
 
-def notable(kind, cls):
+def notable(kind, cls, least):
+    """ウィキペディアの記事が least か国語より多い場所"""
     rows = {}
-    least = 14 if kind == 'station' else 12
     for b in sparql(f'''SELECT ?i ?c ?n WHERE {{
         ?i wdt:P31/wdt:P279* wd:{cls}; wdt:P17 wd:Q17; wdt:P625 ?c; wikibase:sitelinks ?n; rdfs:label ?name.
         FILTER(LANG(?name) = "ja" && ISLITERAL(?c) && ?n >= {least})
@@ -28,11 +28,14 @@ def notable(kind, cls):
 def main():
     places = {}
     for kind, cls in KINDS.items():
-        rows = notable(kind, cls)
+        rows = notable(kind, cls, 14 if kind == 'station' else 8)
         for q, row in rows.items():
             places.setdefault(q, row)
         print(kind, len(rows))
     save('places.json', list(places.values()))
+    centers = [*notable('station', 'Q55488', 1).values(), *notable('town', 'Q1054813', 1).values()]
+    save('centers.json', centers)
+    print('駅と市区町村', len(centers))
 
 
 if __name__ == '__main__':

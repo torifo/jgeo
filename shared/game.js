@@ -26,29 +26,29 @@ export function unpack({ cols, rows }) {
 
 const LEVELS = [1, 1, 2, 2, 3]
 
-// 手がかりの多い場所から難しい場所へ。全国と地方では同じ県を続けて出さず、最近出た場所は避ける
+// 手がかりの多い場所から難しい場所へ。同じ県はなるべく出さず、出すときも続けない。最近出た場所は避ける
 export function pick(spots, { range, count = ROUNDS, avoid = [], random = Math.random }) {
   const seen = new Set(avoid), used = new Set(), prefs = new Set(), out = []
   for (let n = 0; n < count; n++) {
     const pool = spots.filter((q) => inRange(q.pref, range) && !used.has(q.id))
-    const level = LEVELS[Math.min(n, LEVELS.length - 1)]
+    const level = LEVELS[Math.min(n, LEVELS.length - 1)], last = out.at(-1)?.pref
+    const other = (q) => !prefs.has(q.pref), moved = (q) => q.pref !== last, fresh = (q) => !seen.has(q.id), fit = (q) => q.level === level
     // 条件を 1 つずつゆるめ、最初に残ったものから選ぶ
-    const from = [
-      pool.filter((q) => !prefs.has(q.pref) && !seen.has(q.id) && q.level === level),
-      pool.filter((q) => !prefs.has(q.pref) && !seen.has(q.id)),
-      pool.filter((q) => !seen.has(q.id)),
-      pool,
-    ].find((list) => list.length)
+    const from = [[other, fresh, fit], [other, fresh], [moved, fresh, fit], [moved, fresh], [fresh, fit], [fresh], []]
+      .map((all) => pool.filter((q) => all.every((f) => f(q)))).find((list) => list.length)
     if (!from) break
+    // ちょうどの難しさが無ければ、いちばん近い難しさから
+    const gap = (q) => Math.abs(q.level - level), least = Math.min(...from.map(gap)), near = from.filter((q) => gap(q) === least)
     // 県ごとの問題の数の差で出やすさが偏らないよう、先に県を選ぶ
-    const codes = [...new Set(from.map((q) => q.pref))]
+    const codes = [...new Set(near.map((q) => q.pref))]
     const code = codes[Math.floor(random() * codes.length)]
-    const list = from.filter((q) => q.pref === code)
+    const list = near.filter((q) => q.pref === code)
     const q = list[Math.floor(random() * list.length)]
     used.add(q.id); prefs.add(q.pref)
     out.push(q)
   }
-  return out
+  // 遊び尽くした県では、残った難しい 1 問から先に選ばれることがある
+  return out.sort((a, b) => a.level - b.level)
 }
 
 // 日本の日付

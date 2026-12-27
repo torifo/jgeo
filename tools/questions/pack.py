@@ -3,32 +3,41 @@ import collections, json
 
 from common import PACKS, ROOT, km, load
 
+PER_PREF = 90          # 県ごとの問題の数の上限
+ENOUGH = 60            # 手がかりの少ない写真は、県の問題がこの数に届くまでだけ使う
+APART_KM = 2           # 問題どうしの間隔
 
-def spread(rows, per_pref, apart):
-    """並び順を保ったまま、県ごとの数と、近すぎる場所を抑える"""
+
+def spread(rows):
+    """並び順を保ったまま、県ごとの数と、近すぎる場所を抑える。ENOUGH に届かない県だけ、間隔を半分に詰めてもう一度選ぶ"""
     out, near = [], collections.defaultdict(list)
     count = collections.Counter()
-    for p in rows:
-        a, b = int(p['lat'] * 5), int(p['lng'] * 5)
-        if count[p['pref']] >= per_pref or any(km(p, q) < apart for i in (-1, 0, 1) for j in (-1, 0, 1) for q in near[a + i, b + j]):
-            continue
-        near[a, b].append(p); count[p['pref']] += 1; out.append(p)
+    for apart, most in ((APART_KM, PER_PREF), (APART_KM / 2, ENOUGH)):
+        for p in rows:
+            a, b = int(p['lat'] * 5), int(p['lng'] * 5)
+            if count[p['pref']] >= (ENOUGH if p['level'] == 3 else most) or any(km(p, q) < apart for i in (-1, 0, 1) for j in (-1, 0, 1) for q in near[a + i, b + j]):
+                continue
+            near[a, b].append(p); count[p['pref']] += 1; out.append(p)
     return out
+
+
+def famous():
+    """見れば分かる有名な場所。山と島は、尾根や港の写真になりやすく、手がかりにならない"""
+    return [q for q in load('places.json') if q['kind'] not in ('town', 'mountain', 'volcano', 'island') and q['links'] >= 8]
 
 
 def street():
-    rows = [p for p in load('judged_street.json') if p['look'] in ('rich', 'plain')]
-    rows.sort(key=lambda p: (p['look'] != 'rich', -(p['q'] or 0)))
-    out = spread(rows, 90, 2)
-    famous = [q for q in load('places.json') if q['kind'] != 'town' and q['links'] >= 8]
-    for p in out:
-        close = any(abs(p['lat'] - q['lat']) < .009 and abs(p['lng'] - q['lng']) < .011 for q in famous)
-        p |= {'id': p['image'], 'place': p['muni'], 'level': 1 if p['look'] == 'rich' and close else 2 if p['look'] == 'rich' else 3}
-    return out
+    # 埋立地など、どの市区町村にも入っていない場所は使わない
+    rows, spots, tel = [p for p in load('judged_street.json') if p['look'] in ('rich', 'plain') and p['muni'] != '所属未定地'], famous(), load('tel.json')
+    for p in rows:
+        close = p['look'] == 'rich' and any(abs(p['lat'] - q['lat']) < .009 and abs(p['lng'] - q['lng']) < .011 for q in spots)
+        p |= {'id': p['image'], 'place': p['muni'], 'level': 1 if close else 2 if p['look'] == 'rich' else 3, 'tel': tel[p['pref'] + p['muni']]}
+    rows.sort(key=lambda p: (p['level'], -p['votes'], -(p['q'] or 0)))
+    return spread(rows)
 
 
 def write(rows):
-    cols = ['id', 'lat', 'lng', 'pref', 'level', 'place']
+    cols = ['id', 'lat', 'lng', 'pref', 'level', 'place', 'tel']
     PACKS.mkdir(parents=True, exist_ok=True)
     body = ',\n'.join(json.dumps([p[c] for c in cols], ensure_ascii=False, separators=(',', ':')) for p in rows)
     (PACKS / 'street.json').write_text(f'{{"cols":{json.dumps(cols)},"rows":[\n{body}\n]}}\n')
