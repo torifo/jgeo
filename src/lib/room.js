@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { inOrder, smooth } from './smooth.js'
 
 // 席の合言葉。端末に残せないときは、開いている間だけ覚える
 const memory = {}
@@ -23,15 +24,19 @@ export function useRoom(id, name) {
 
   useEffect(() => {
     if (!name) return
-    let live = true, timer, tries = 0
+    let live = true, timer, tries = 0, at
     const connect = () => {
       const ws = socket.current = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`)
       ws.onopen = () => { tries = 0; ws.send(JSON.stringify({ type: 'join', roomId: id, name, token: keep.get(id)?.token })) }
       ws.onmessage = (e) => {
         const m = JSON.parse(e.data)
         if (m.type === 'joined') { keep.set(id, { token: m.token }); setMe(m.playerId); setOnline(true); setError(null) }
-        if (m.type === 'state') setState({ ...m, until: m.endsIn == null ? null : Date.now() + m.endsIn })
-        if (m.type === 'guessed') setState((s) => s && { ...s, players: s.players.map((p) => p.id === m.id ? { ...p, done: true } : p) })
+        if (m.type === 'state') {
+          const next = { ...m, until: m.endsIn == null ? null : Date.now() + m.endsIn }, was = at
+          at = `${m.phase} ${m.turn}`
+          ;(was && was !== at ? smooth : inOrder)(() => setState(next))
+        }
+        if (m.type === 'guessed') inOrder(() => setState((s) => s && { ...s, players: s.players.map((p) => p.id === m.id ? { ...p, done: true } : p) }))
         if (m.type === 'error') { setError(m); live = false; ws.close() }
       }
       ws.onclose = (e) => {

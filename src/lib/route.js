@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
+import { smooth } from './smooth.js'
 
-const listen = (f) => { addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }
+const listen = (f) => { const move = () => smooth(f); addEventListener('hashchange', move); return () => removeEventListener('hashchange', move) }
 const read = () => location.hash.replace(/^#\/?/, '')
 
 // いまの場所を '/' で分けたもの。'#/room/ABC123' → ['room', 'ABC123']

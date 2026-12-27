@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { calm } from '../lib/smooth.js'
 
 const PATHS = {
   close: 'M5 5l10 10M15 5L5 15', pause: 'M7 4.500v11M13 4.500v11', play: 'M6 4l10 6-10 6z',
@@ -6,6 +7,9 @@ const PATHS = {
   share: 'M10 12V3M6.500 6L10 2.800 13.500 6M4 10v6.500h12V10', copy: 'M7 7h9v9H7zM4 13V4h9', next: 'M8 4.500l5.500 5.500L8 15.500', out: 'M8 5H4.500v10.500H15V12M11 4h5v5M16 4l-7 7',
 }
 export const Icon = ({ name }) => <svg className="icon" viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS[name]} /></svg>
+
+// 地図のピンの形
+export const DROP = 'M17 43C8 31 2.500 24.500 2.500 16.500a14.500 14.500 0 0129 0c0 8-5.500 14.500-14.500 26.500z'
 
 // 案内標識の青に、地図のピン
 export const Mark = () => (
@@ -31,7 +35,7 @@ export function Count({ to }) {
   const [n, setN] = useState(0)
   useEffect(() => {
     let id
-    const from = performance.now(), time = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900
+    const from = performance.now(), time = calm() ? 0 : 900
     const step = (now) => {
       const t = time ? Math.min(1, (now - from) / time) : 1
       setN(Math.round(to * (1 - (1 - t) ** 3)))
@@ -40,7 +44,7 @@ export function Count({ to }) {
     id = requestAnimationFrame(step)
     return () => cancelAnimationFrame(id)
   }, [to])
-  return <><span className="num" aria-hidden="true">{n.toLocaleString()}</span><span className="hide">{to.toLocaleString()}</span></>
+  return <><span className="num count" data-to={to.toLocaleString()} aria-hidden="true">{n.toLocaleString()}</span><span className="hide">{to.toLocaleString()}</span></>
 }
 
 // 押すと言葉が入れ替わる、コピーのボタン

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { go } from '../lib/route.js'
+import { smooth } from '../lib/smooth.js'
 import { useStore } from '../lib/store.js'
 import { Pick, Shell } from '../ui/bits.jsx'
 import { Settings } from '../ui/fields.jsx'
@@ -14,7 +15,7 @@ export default function Local() {
   if (players) return <Play {...{ range, time, players }} />
   return (
     <Shell narrow>
-      <form className="form" onSubmit={(e) => { e.preventDefault(); setPlayers(names.slice(0, count).map((n, i) => n.trim() || `プレイヤー${i + 1}`)) }}>
+      <form className="form" onSubmit={(e) => { e.preventDefault(); smooth(() => setPlayers(names.slice(0, count).map((n, i) => n.trim() || `プレイヤー${i + 1}`))) }}>
         <h1>ローカルマルチプレイ</h1>
         <Pick legend="プレイヤー数" value={count} onChange={setCount} options={[[2, '2人'], [3, '3人'], [4, '4人']]} />
         <Settings />

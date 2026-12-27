@@ -1,5 +1,6 @@
 import L from 'leaflet'
 import { change, read } from '../lib/store.js'
+import { DROP } from '../ui/bits.jsx'
 
 const GSI = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>'
 const BASES = {
@@ -18,11 +19,11 @@ export function baseMaps(map) {
 
 const icon = (html) => L.divIcon({ className: '', html, iconSize: [34, 44], iconAnchor: [17, 43] })
 const badge = (html, size) => L.divIcon({ className: '', html, iconSize: [size, size] })
-const DROP = 'M17 43C8 31 2.500 24.500 2.500 16.500a14.500 14.500 0 0129 0c0 8-5.500 14.500-14.500 26.500z'
 
 // 遊ぶ人のピンはその人の色、正解は赤紫に白い丸印
 export const pin = (color) => icon(`<svg class="pin" width="34" height="44" viewBox="0 0 34 44"><path d="${DROP}" fill="${color}" stroke="#fff" stroke-width="2.200"/><circle cx="17" cy="16.500" r="5" fill="#fff"/></svg>`)
-export const goal = () => icon(`<svg class="pin" width="34" height="44" viewBox="0 0 34 44"><path d="${DROP}" fill="#d81b72" stroke="#fff" stroke-width="2.200"/><path d="M10.500 17l4.500 4.500 8.500-9.500" fill="none" stroke="#fff" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round"/></svg>`)
+// late は、地図がすべり終わるころに落とす
+export const goal = (late) => icon(`<svg class="pin${late ? ' late' : ''}" width="34" height="44" viewBox="0 0 34 44"><path d="${DROP}" fill="#d81b72" stroke="#fff" stroke-width="2.200"/><path d="M10.500 17l4.500 4.500 8.500-9.500" fill="none" stroke="#fff" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round"/></svg>`)
 
 // 5 問をまとめた地図の印。正解は数字、ピンは青い丸
 export const nth = (n) => badge(`<b class="nth num">${n}</b>`, 26)
@@ -30,15 +31,15 @@ export const spot = () => badge('<i class="spot"></i>', 16)
 
 // 枠の大きさが変わったら、まん中を保ったまま描き直す
 export function follow(map, el, then) {
-  const seen = new ResizeObserver(() => { map.invalidateSize({ animate: false }); then() })
+  const seen = new ResizeObserver(() => { const was = map.getSize(); if (!map.invalidateSize({ animate: false }).getSize().equals(was)) then() })
   seen.observe(el)
   // 拡大の動きの途中で片付けると、あとから終わりの処理が走ってエラーになる（Leaflet 1.9）。動いていないことにしておく
   return () => { seen.disconnect(); map._animatingZoom = false; map.remove() }
 }
 
-// 地図を作るときの共通の決まり
+// 地図を作るときの共通の決まり。大きさの変わり目は follow が見るので、Leaflet には見させない（先に合わせられると、follow が気づけない）
 export function createMap(el, options) {
-  const m = L.map(el, { zoomSnap: .25, maxZoom: 18, zoomControl: false, ...options })
+  const m = L.map(el, { zoomSnap: .25, maxZoom: 18, zoomControl: false, trackResize: false, ...options })
   m.attributionControl.setPrefix('')
   L.control.zoom({ zoomInTitle: '拡大', zoomOutTitle: '縮小' }).addTo(m)
   return m

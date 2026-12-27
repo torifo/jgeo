@@ -27,6 +27,8 @@ button { cursor: pointer; }
 i, em { font-style: normal; }
 :focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
 .num { font-family: var(--num); font-variant-numeric: tabular-nums; }
+/* 数え上げの間も、最後の数の幅を取っておく。途中で行が折り返すと、地図が縮んで動きが途切れる */
+.count { display: inline-grid; text-align: left; } .count::after { content: attr(data-to); height: 0; visibility: hidden; }
 .yellow { color: var(--yellow); }
 .quiet { color: var(--quiet); font-size: 14px; }
 .soft { color: var(--soft); }
@@ -141,7 +143,9 @@ main:focus { outline: 0; }
 .photo-pane { grid-area: photo; position: relative; min-height: 0; overflow: hidden; }
 .map-pane { grid-area: map; position: relative; min-height: 0; }
 .photo, .map { position: absolute; inset: 0; background: #20262d; }
-.veil { position: absolute; inset: 0; z-index: 200; display: grid; place-content: center; padding: 20px; background: #20262d; text-align: center; color: var(--soft); }
+.veil { position: absolute; inset: 0; z-index: 200; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 20px; background: #20262d; text-align: center; color: var(--soft); transition: opacity .2s .1s; }
+/* 写真が出たら、覆いを溶かす。先に読めている写真は、覆いが見える前に替わる */
+.veil[data-off] { opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }
 .over { position: absolute; z-index: 300; inset: 10px 10px auto; display: flex; align-items: flex-start; gap: 8px; pointer-events: none; }
 .over > * { pointer-events: auto; }
 .over > div { flex: 1; min-width: 0; display: flex; pointer-events: none; }
@@ -199,6 +203,7 @@ main:focus { outline: 0; }
 .leaflet-control-layers-expanded input { margin-right: 6px; }
 .pin { filter: drop-shadow(0 2px 2px rgb(0 0 0 / .45)); animation: drop .45s var(--spring) backwards; }
 @keyframes drop { from { translate: 0 -26px; opacity: 0; } }
+.pin.late { animation-delay: .55s; }
 .leaflet-tooltip.name-tag { padding: 1px 7px; border: 0; border-radius: 6px; background: var(--road); color: var(--text); font: 700 12px/1.6 var(--body); box-shadow: none; }
 .leaflet-tooltip.name-tag::before { display: none; }
 @media (min-width: 1024px) { .leaflet-touch .leaflet-bar a, .leaflet-bar a { width: 36px; height: 36px; line-height: 36px; } }
@@ -208,11 +213,65 @@ main:focus { outline: 0; }
 .nth { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid #fff; border-radius: 50%; background: #d81b72; color: #fff; font-size: 14px; line-height: 1; box-shadow: 0 1px 3px rgb(0 0 0 / .5); }
 .spot { display: block; width: 16px; height: 16px; border: 2.500px solid #fff; border-radius: 50%; background: #2f74e8; box-shadow: 0 1px 3px rgb(0 0 0 / .5); }
 
+/* 遊び方の見本。1 回 9 秒。くり返しの外の形は、答え合わせの絵（動きを減らす設定では、この絵のまま） */
+.demo { display: grid; justify-items: center; gap: 12px; }
+.demo-box { position: relative; width: min(100%, 34svh, 290px); }
+.demo svg:not(.icon) { display: block; width: 100%; height: auto; border-radius: var(--r); }
+.demo-box .round { position: absolute; right: 6px; top: 6px; }
+.demo-box small { position: absolute; left: 0; bottom: 47.312%; padding: 0 5px; background: rgb(18 23 28 / .62); font-size: min(10px, 2.9vw); }
+.demo text { font: 700 14px var(--body); fill: #fff; text-anchor: middle; } .demo .far { fill: var(--far); } .demo .gain { fill: var(--gain); }
+.steps { display: grid; gap: 4px; counter-reset: step; text-align: left; font-weight: 700; font-size: min(16px, 4.3vw); }
+.steps li { display: flex; align-items: center; gap: 9px; counter-increment: step; }
+.steps li::before { content: counter(step); flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--yellow); color: var(--road); font: 800 15px/1 var(--num); padding-top: 2px; }
+.d-photo { translate: -290px 0; }
+.d-land { transform-origin: 0 0; transform: translate(-386.100px, -1162.500px) scale(2.600); fill: #f3efe3; stroke: #a99f8b; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.d-pin { translate: 117.500px 292.400px; } .d-goal { translate: 182.500px 231.600px; }
+.d-line { fill: none; stroke: #2f74e8; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1 7; }
+.d-ask { opacity: 0; } .d-ask rect { fill: var(--green); stroke: #fff; stroke-width: 2; transform-box: fill-box; transform-origin: center; }
+.d-finger { opacity: 0; fill: rgb(255 255 255 / .4); stroke: #fff; stroke-width: 2.500; }
+@media (prefers-reduced-motion: no-preference) {
+  .demo-box svg:not(.icon), .demo [class^=d-], .d-ask rect, .steps li { animation-duration: 9s; animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+  .demo[data-still] * { animation-play-state: paused !important; }
+  .demo-box svg:not(.icon) { animation-name: d-loop; }
+  .d-photo { animation-name: d-photo; } .d-land { animation-name: d-land; } .d-pin { animation-name: d-pin; } .d-goal { animation-name: d-goal; } .d-line { animation-name: d-line; }
+  .d-ask { animation-name: d-ask; } .d-ask rect { animation-name: d-press; } .d-got, .d-sign { animation-name: d-got; } .d-finger { animation-name: d-finger; }
+  .steps li:nth-child(1) { animation-name: s-1; } .steps li:nth-child(2) { animation-name: s-2; } .steps li:nth-child(3) { animation-name: s-3; }
+}
+@media (prefers-reduced-motion: reduce) { .demo-box .round { display: none; } }
+@keyframes d-loop { 0%, 100% { opacity: 0; } 3%, 97% { opacity: 1; } }
+/* 指で 2 回なぞって、道から家並みへ */
+@keyframes d-photo { 0%, 5% { translate: 0 0; } 15%, 19% { translate: -145px 0; } 29%, 100% { translate: -290px 0; } }
+@keyframes d-finger {
+  0%, 3% { opacity: 0; translate: 225px 120px; } 5% { opacity: 1; translate: 225px 120px; } 15% { opacity: 1; translate: 80px 120px; } 16% { opacity: 0; translate: 80px 120px; }
+  17% { opacity: 0; translate: 225px 120px; } 19% { opacity: 1; translate: 225px 120px; } 29% { opacity: 1; translate: 80px 120px; } 32% { opacity: 1; translate: 80px 120px; }
+  40%, 45% { opacity: 1; translate: 115.600px 279.900px; } 54%, 60% { opacity: 1; translate: 150px 345px; } 63%, 100% { opacity: 0; translate: 150px 345px; }
+}
+@keyframes d-pin { 0%, 42% { translate: 115.600px 262px; opacity: 0; } 45%, 62% { translate: 115.600px 279.900px; opacity: 1; } 73%, 100% { translate: 117.500px 292.400px; } }
+@keyframes d-land { 0%, 62% { transform: translate(86.500px, 196px) scale(.15); stroke-width: .4px; } 73%, 100% { transform: translate(-386.100px, -1162.500px) scale(2.600); } }
+@keyframes d-goal { 0%, 70% { translate: 182.500px 208px; opacity: 0; } 75%, 100% { translate: 182.500px 231.600px; opacity: 1; } }
+@keyframes d-line { 0%, 75% { clip-path: inset(0 100% 0 0); } 81%, 100% { clip-path: inset(-9px); } }
+@keyframes d-ask { 0%, 61% { opacity: 1; } 63%, 100% { opacity: 0; } }
+@keyframes d-press { 0%, 45% { fill: #37434f; stroke: #50606e; } 47%, 56% { fill: var(--green); stroke: #fff; scale: 1; } 58% { scale: .96; } 60% { scale: 1; } }
+@keyframes d-got { 0%, 62% { opacity: 0; } 66%, 100% { opacity: 1; } }
+@keyframes s-1 { 0%, 30% { opacity: 1; } 33%, 97% { opacity: .5; } } @keyframes s-2 { 0%, 30% { opacity: .5; } 33%, 60% { opacity: 1; } 63%, 100% { opacity: .5; } } @keyframes s-3 { 0%, 60% { opacity: .5; } 63%, 100% { opacity: 1; } }
+/* はじめての人への 1 回だけの案内 */
+.intro { width: min(100% - 24px, 400px); max-height: calc(100svh - 16px); padding: 14px 16px 16px; border: 0; border-radius: var(--r); background: var(--road-2); color: var(--text); text-align: center; animation: up .4s var(--ease) backwards; }
+.intro::backdrop { background: rgb(18 23 28 / .82); }
+.intro h2 { margin-bottom: 8px; } .intro > p { margin-top: 8px; font-size: 15px; } .intro .btn { width: 100%; margin-top: 12px; }
+/* 横向きのスマホでは、絵を左、文とボタンを右に並べる */
+@media (max-height: 500px) {
+  .demo { grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 20px; } .demo-box { width: min(240px, 80svh - 42px); }
+  .intro[open] { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 20px; width: min(100% - 24px, 620px); }
+  .intro .demo { display: contents; } .intro > *, .intro .steps { grid-column: 2; } .intro .demo-box { grid-area: 1 / 1 / 5 / 2; }
+}
+.read .demo { justify-items: start; margin: 14px 0; } .read .demo-box { width: min(100%, 290px); }
+
 /* 決める・待つ・終わりの画面 */
 .form, .lobby, .end { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-top: clamp(8px, 5svh, 48px); }
 .lobby .card { margin: 0; text-align: center; }
 .rules { display: grid; gap: 12px; text-align: left; }
 .lobby .card .icon { display: none; }
+.lobby h2 { margin: 10px 0; text-align: center; }
 .lobby .code { font-size: 40px; font-weight: 700; line-height: 1.3; color: var(--yellow); margin: 0 0 12px .14em; }
 .people, .rank, .rounds, .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 10px; }
 .people li, .rank li, .rounds a, .list li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 14px; border-radius: var(--r-s); background: var(--road-2); }
@@ -240,6 +299,8 @@ main:focus { outline: 0; }
 .list li { justify-content: space-between; } .list b { font-size: 18px; white-space: nowrap; } .list { margin-bottom: 22px; }
 .notice { display: grid; place-items: center; align-content: center; gap: 16px; min-height: 80svh; padding: 20px; text-align: center; }
 .notice .btn.big { min-width: 240px; }
+/* 短い知らせは、言葉の途中で折り返さない */
+.notice p, .veil p { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
 
 /* 県の地図 */
 .japan { width: 100%; height: auto; max-height: 440px; display: block; }
@@ -289,4 +350,30 @@ th { font-weight: 700; font-size: 14px; } th:first-child { text-align: left; }
 .dots li { position: relative; padding-left: 20px; }
 .dots li::before { content: ''; position: absolute; left: 3px; top: .72em; width: 7px; height: 7px; border-radius: 50%; background: var(--yellow); }
 
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } .strip { animation: none !important; } }
+/* 画面のつなぎ（src/lib/smooth.js）。写真・地図・下の欄は、新しいほうを下に敷いて、前のほうだけを溶かす。両方を溶かすと、途中で暗くなる。
+   地図は、前の場所から新しい場所へすべる。まん中と縮尺が変わらないので、伸び縮みさせずに重ねる */
+.photo-pane { view-transition-name: photo; } .map-pane { view-transition-name: map; } .panel { view-transition-name: panel; }
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .3s; }
+::view-transition-group(map) { animation-timing-function: var(--ease); overflow: clip; }
+::view-transition-new(photo), ::view-transition-new(map), ::view-transition-new(panel) { animation-name: none; }
+/* 名前を付け替えないと、前と後ろの明るさを足す既定の混ぜ方が残って、一瞬まぶしくなる */
+::view-transition-old(photo), ::view-transition-old(map), ::view-transition-old(panel) { z-index: 1; animation-name: vanish; }
+::view-transition-new(photo):only-child, ::view-transition-new(map):only-child, ::view-transition-new(panel):only-child { animation-name: appear; }
+::view-transition-old(map), ::view-transition-new(map) { height: 100%; object-fit: none; }
+::view-transition-old(photo), ::view-transition-old(map) { animation-timing-function: ease-in; } ::view-transition-old(panel) { animation-duration: .16s; }
+/* 縦に並ぶ画面では、写真と下の欄を動かさない。動かすと、地図とのすき間に暗い帯が見える */
+@media not ((min-width: 1024px) or ((orientation: landscape) and (max-height: 500px))) {
+  ::view-transition-group(photo), ::view-transition-group(panel) { animation-name: none; }
+  ::view-transition-old(panel), ::view-transition-new(panel) { inset-block: auto 0; }
+}
+/* 横に並ぶ画面では、地図を広げると写真と下の欄の幅も変わる。地図と同じ動きにして、境目をそろえる */
+@media (min-width: 1024px), (orientation: landscape) and (max-height: 500px) {
+  ::view-transition-group(photo), ::view-transition-group(panel) { animation-timing-function: var(--ease); overflow: clip; }
+  ::view-transition-old(photo), ::view-transition-new(photo) { height: 100%; object-fit: cover; }
+  ::view-transition-old(panel), ::view-transition-new(panel) { height: 100%; object-fit: none; object-position: 50% 100%; }
+}
+@keyframes appear { from { opacity: 0; } }
+/* z-index は、枠の動きと同じ時計で溶かすため。透明度だけの動きは別の時計で先に進み、遅い端末では、枠が追いつく前に消えて黒く抜ける */
+@keyframes vanish { to { opacity: 0; z-index: 2; } }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; animation-delay: 0s !important; transition-delay: 0s !important; } .strip { animation: none !important; } }
