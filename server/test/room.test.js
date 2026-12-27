@@ -5,7 +5,7 @@ import { Room } from '../room.js';
 
 const spots = Array.from({ length: 20 }, (_, i) => ({
   id: String(i), lat: 35 + i / 100, lng: 139, pref: i < 10 ? '13' : '14',
-  level: i % 3 + 1, place: i < 10 ? '大田区' : '川崎市',
+  level: i % 3 + 1, place: i < 10 ? '大田区' : '川崎市', tel: i < 10 ? '03' : '044',
 }));
 
 function setup(t, options = {}, times) {
@@ -48,7 +48,7 @@ test('5 問を通し、同じ部屋で既出の問題を避けて 0 点から再
       assert.deepEqual(events.at(-2), { type: 'guessed', id: playerId, count: 1, of: 1 });
       assert.equal(reveal.phase, 'reveal');
       assert.equal(reveal.endsIn, null);
-      assert.deepEqual(reveal.answer, { id, lat, lng, pref: '13', place: '大田区' });
+      assert.deepEqual(reveal.answer, { id, lat, lng, pref: '13', place: '大田区', tel: '03' });
       assert.equal(reveal.players[0].total, (i + 1) * 5000);
       room.handle(playerId, next);
     }
@@ -259,7 +259,7 @@ test('出題中は座標と県と市区町村を伏せ、答え合わせで県�
   const state = events.at(-1);
   assert.deepEqual(state, {
     type: 'state', roomId: 'ABC234', hostId: a.playerId, phase: 'play',
-    range: '14', timeLimit: 30, round: 0, rounds: 5,
+    range: '14', timeLimit: 30, round: 0, rounds: 5, turn: 1,
     players: [
       { id: a.playerId, name: 'あ', on: true, total: 0, done: false },
       { id: b.playerId, name: 'い', on: true, total: 0, done: false },
@@ -271,7 +271,7 @@ test('出題中は座標と県と市区町村を伏せ、答え合わせで県�
   room.handle(b.playerId, { ...guess, lat: 35.12 });
   const reveal = room.state();
   assert.deepEqual(reveal.question, state.question);
-  assert.deepEqual(reveal.answer, { id: '12', lat: 35.12, lng: 139, pref: '14', place: '川崎市' });
+  assert.deepEqual(reveal.answer, { id: '12', lat: 35.12, lng: 139, pref: '14', place: '川崎市', tel: '044' });
   assert.equal(reveal.results[0].id, b.playerId);
   const km = distanceKm(guess, reveal.answer);
   assert.deepEqual(reveal.results[1], {
@@ -313,17 +313,116 @@ test('切れた人を待つ間に別の人が自分で出ても、6 秒で答え
   assert.equal(room.phase, 'reveal');
 });
 
-test('前の問題のピンが遅れて届いても、いまの問題の答えにしない', t => {
+test('前の問題や前のゲームのピンが遅れて届いても、いまの問題の答えにしない', t => {
   const { room } = setup(t);
   const a = room.join('あ');
   room.handle(a.playerId, start);
-  room.handle(a.playerId, { ...guess, round: 0 });
-  room.handle(a.playerId, next);
-  assert.equal(room.round, 1);
-  room.handle(a.playerId, { ...guess, round: 0 });
+  const first = room.state().turn;
+  for (let i = 0; i < 5; i++) {
+    room.handle(a.playerId, { ...guess, turn: room.state().turn });
+    room.handle(a.playerId, next);
+    if (i < 4) room.handle(a.playerId, { ...guess, turn: first });
+    assert.equal(room.phase, i < 4 ? 'play' : 'end');
+  }
+  // 次のゲームの 1 問目は、前のゲームの 1 問目と同じラウンド
+  room.handle(a.playerId, start);
+  room.handle(a.playerId, { ...guess, turn: first });
   assert.equal(room.phase, 'play');
-  room.handle(a.playerId, { ...guess, round: 1 });
+  room.handle(a.playerId, { ...guess, turn: room.state().turn });
   assert.equal(room.phase, 'reveal');
+});
+
+test('締め切りを過ぎて届いた答えは、時計が鳴る前でも受け取らない', t => {
+  const { room } = setup(t, { timeLimit: 30 });
+  const a = room.join('あ');
+  room.join('い');
+  room.handle(a.playerId, start);
+  t.mock.timers.setTime(room.endsAt + 1500);
+  assert.equal(room.phase, 'play');
+  room.handle(a.playerId, guess);
+  assert.equal(room.phase, 'reveal');
+  assert.deepEqual(room.state().results.map(r => r.points), [0, 0]);
+});
+
+test('答えた人があとから切れても、先に切れた人を待つ時間は延びない', t => {
+  const { room, tick } = setup(t, { timeLimit: 0 });
+  const [a, b, c] = ['あ', 'い', 'う'].map(name => room.join(name));
+  room.handle(a.playerId, start);
+  room.handle(a.playerId, guess);
+  room.handle(b.playerId, guess);
+  room.leave(c.playerId);
+  tick(5000);
+  room.leave(b.playerId);
+  tick(150);
+  assert.equal(room.phase, 'play');
+  tick(850);
+  assert.equal(room.phase, 'reveal');
+});
+
+test('答え終わった人が切れてすぐ次の問題へ進んでも、残りの全員が答えれば 6 秒で進む', t => {
+  const { room, tick } = setup(t, { timeLimit: 0 });
+  const [a, b] = ['あ', 'い'].map(name => room.join(name));
+  room.handle(a.playerId, start);
+  room.handle(a.playerId, guess);
+  room.handle(b.playerId, guess);
+  room.leave(b.playerId);
+  tick(1000);
+  room.handle(a.playerId, next);
+  room.handle(a.playerId, guess);
+  assert.equal(room.phase, 'play');
+  tick(4999);
+  assert.equal(room.phase, 'play');
+  tick(1);
+  assert.equal(room.phase, 'reveal');
+});
+
+test('進行役は、始まる前と終わったあとに、同じルームのまま範囲と時間を替えられる', t => {
+  const { room, events } = setup(t, { range: '13', timeLimit: 30 });
+  const a = room.join('あ');
+  const b = room.join('い');
+  const set = (id, more) => room.handle(id, { type: 'settings', ...more });
+  const now = () => [events.at(-1).range, events.at(-1).timeLimit];
+  set(b.playerId, { range: '14' });
+  assert.equal(events.length, 0);
+  set(a.playerId, { range: '14' });
+  assert.deepEqual(now(), ['14', 30]);
+  set(a.playerId, { timeLimit: 0 });
+  assert.deepEqual(now(), ['14', 0]);
+  room.handle(a.playerId, start);
+  assert.equal(events.at(-1).endsIn, null);
+  // 遊んでいる間は替わらない。点の下がり方が途中で変わってしまう
+  set(a.playerId, { range: 'jp' });
+  assert.equal(room.settings.range, '14');
+  for (let i = 0; i < 5; i++) {
+    room.handle(a.playerId, guess);
+    room.handle(b.playerId, guess);
+    assert.equal(room.state().answer.pref, '14');
+    room.handle(a.playerId, next);
+  }
+  set(a.playerId, { range: '13', timeLimit: 15 });
+  assert.equal(events.at(-1).phase, 'end');
+  room.handle(a.playerId, start);
+  assert.deepEqual([...now(), events.at(-1).endsIn], ['13', 15, 15_000]);
+});
+
+test('5 問目の答え合わせで進行役が替わっても、終わらせてから、もう一度遊べる', t => {
+  const { room, tick } = setup(t);
+  const a = room.join('あ');
+  const b = room.join('い');
+  room.handle(a.playerId, start);
+  for (let i = 0; i < 5; i++) {
+    room.handle(a.playerId, guess);
+    room.handle(b.playerId, guess);
+    if (i < 4) room.handle(a.playerId, next);
+  }
+  room.leave(a.playerId);
+  tick(30_000);
+  assert.equal(room.hostId, b.playerId);
+  room.handle(b.playerId, start);
+  assert.equal(room.phase, 'reveal');
+  room.handle(b.playerId, next);
+  room.handle(b.playerId, start);
+  assert.deepEqual([room.phase, room.round], ['play', 0]);
 });
 
 test('既定値、名前の重複、親と phase による操作制限', t => {
@@ -430,6 +529,23 @@ test('全員切断後に回答済みの人だけが戻ったら、そのまま�
   assert.equal(events.at(-1).phase, 'reveal');
   assert.equal(events.at(-1).players[0].total, 5000);
   assert.equal(events.filter(e => e.phase === 'reveal').length, 1);
+});
+
+test('切れた人を待つ時計が鳴り終わったあとに、回答済みの人だけが戻っても、正解を発表する', t => {
+  const { room, tick } = setup(t, { timeLimit: 0 });
+  const a = room.join('あ');
+  const b = room.join('い');
+  room.handle(a.playerId, start);
+  room.handle(a.playerId, guess);
+  room.leave(a.playerId);
+  room.leave(b.playerId);
+  tick(150);
+  tick(5850);
+  assert.equal(room.phase, 'play');
+  room.join('あ', a.token);
+  tick(150);
+  assert.equal(room.phase, 'reveal');
+  assert.equal(room.state().players[0].total, 5000);
 });
 
 test('100 人の入室を 1 通にまとめ、5 問で 500 回の回答を受け付ける', t => {

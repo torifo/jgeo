@@ -33,6 +33,8 @@ export class Room {
   hostId = null;
   phase = 'lobby';
   round = 0;
+  // 出題のたびに増える番号。次のゲームになっても戻らない
+  turn = 0;
   seen = new Set();
   endsAt = null;
   results = null;
@@ -53,8 +55,10 @@ export class Room {
     this.clock.clearTimeout(this.expiry);
     this.clock.clearTimeout(this.phaseTimer);
     this.clock.clearTimeout(this.batchTimer);
-    this.clock.clearTimeout(this.backTimer);
-    for (const p of this.players.values()) this.clock.clearTimeout(p.seatTimer);
+    for (const p of this.players.values()) {
+      this.clock.clearTimeout(p.seatTimer);
+      this.clock.clearTimeout(p.backTimer);
+    }
     this.expire();
   }
 
@@ -63,12 +67,12 @@ export class Room {
     const q = this.questions?.[this.round];
     return {
       type: 'state', roomId: this.id, hostId: this.hostId, phase: this.phase,
-      ...this.settings, round: this.round, rounds: ROUNDS,
+      ...this.settings, round: this.round, rounds: ROUNDS, turn: this.turn,
       players: Array.from(this.players.values(), ({ id, name, on, total, guess }) =>
         ({ id, name, on, total, done: !!guess })),
       question: reveal || this.phase === 'play' ? { id: q.id } : null,
       endsIn: this.endsAt === null ? null : Math.max(0, this.endsAt - this.clock.now()),
-      answer: reveal ? { id: q.id, lat: q.lat, lng: q.lng, pref: q.pref, place: q.place } : null,
+      answer: reveal ? { id: q.id, lat: q.lat, lng: q.lng, pref: q.pref, place: q.place, tel: q.tel } : null,
       results: this.results,
     };
   }
@@ -126,9 +130,9 @@ export class Room {
     else player.seatTimer = this.clock.setTimeout(free, this.times[invite ? 'lobbySeat' : 'seat']);
     this.presenceChanged();
     if (quit) return;
-    // 一瞬切れただけの人を置いて答え合わせに進まないよう、少し待ってから数え直す
-    this.clock.clearTimeout(this.backTimer);
-    this.backTimer = this.clock.setTimeout(() => {
+    // 一瞬切れただけの人を置いて答え合わせに進まないよう、少し待ってから数え直す。時計は人ごとに持ち、あとから切れた人で延びないようにする
+    this.clock.clearTimeout(player.backTimer);
+    player.backTimer = this.clock.setTimeout(() => {
       if (this.phase === 'play') this.checkGuesses();
     }, this.times.back);
   }
@@ -138,9 +142,9 @@ export class Room {
     if (!player?.on) return;
     if (msg.type === 'leave') return this.leave(id, true);
     if (msg.type === 'guess' && this.phase === 'play' && !player.guess) {
-      const { lat, lng, round = this.round } = msg;
-      // 裏に回っていた端末が、前の問題のピンを遅れて送ってくることがある
-      if (round !== this.round) return;
+      const { lat, lng, turn = this.turn } = msg;
+      // 裏に回っていた端末が、前の問題や前のゲームのピンを遅れて送ってくることがある
+      if (turn !== this.turn) return;
       if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lng) || Math.abs(lng) > 360) return;
       if (this.endsAt !== null && this.clock.now() >= this.endsAt + this.times.grace) return this.reveal();
       player.guess = { lat, lng };
@@ -152,6 +156,10 @@ export class Room {
     // 制限時間なしでは、離れた人が 1 人いるだけで全員が止まる。ホストは自分が答えたあと、締め切れる
     if (msg.type === 'close' && this.phase === 'play' && this.endsAt === null && player.guess) return this.reveal();
     if (this.phase !== 'lobby' && this.phase !== 'end') return;
+    if (msg.type === 'settings') {
+      this.settings = settings({ ...this.settings, ...msg });
+      this.publish();
+    }
     if (msg.type === 'start') {
       const questions = pick(this.spots, { range: this.settings.range, avoid: this.seen, random: this.random });
       if (questions.length !== ROUNDS) return;
@@ -184,6 +192,7 @@ export class Room {
 
   play() {
     this.phase = 'play';
+    this.turn++;
     this.results = null;
     for (const p of this.players.values()) p.guess = null;
     if (this.settings.timeLimit > 0) {

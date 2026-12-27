@@ -6,21 +6,24 @@ import { Pick } from './bits.jsx'
 
 const TIME_OPTIONS = TIMES.map((t) => [t, t ? `${t}秒` : 'なし'])
 
-// 制限時間と範囲。どの遊び方でも同じものを使い、次に開いたときも覚えている
+// 制限時間と範囲
+export const Fields = ({ time, range, onChange }) => (
+  <>
+    <Pick legend="制限時間" value={time} onChange={(v) => onChange({ time: v })} options={TIME_OPTIONS} />
+    <label className="field">出題範囲
+      <select value={range} onChange={(e) => onChange({ range: e.target.value })}>
+        <option value="jp">全国</option>
+        <optgroup label="地方">{REGIONS.slice(1).map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}</optgroup>
+        <optgroup label="都道府県">{PREFS.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</optgroup>
+      </select>
+    </label>
+  </>
+)
+
+// どの遊び方でも同じものを使い、次に開いたときも覚えている
 export function Settings() {
   const { time, range } = useStore()
-  return (
-    <>
-      <Pick legend="制限時間" value={time} onChange={(v) => change(() => ({ time: v }))} options={TIME_OPTIONS} />
-      <label className="field">出題範囲
-        <select value={range} onChange={(e) => change(() => ({ range: e.target.value }))}>
-          <option value="jp">全国</option>
-          <optgroup label="地方">{REGIONS.slice(1).map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}</optgroup>
-          <optgroup label="都道府県">{PREFS.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</optgroup>
-        </select>
-      </label>
-    </>
-  )
+  return <Fields {...{ time, range }} onChange={(v) => change(() => v)} />
 }
 
 export function JapanMap({ got }) {

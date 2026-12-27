@@ -1,17 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { rangeName } from '../../shared/prefs.js'
 import { areaOf } from '../lib/areas.js'
 import { createRoom, useRoom } from '../lib/room.js'
 import { preload } from '../lib/packs.js'
 import { go } from '../lib/route.js'
 import { change, hit, read, useStore } from '../lib/store.js'
-import { COLORS, placeText, ranked } from '../lib/text.js'
+import { COLORS, ranked } from '../lib/text.js'
 import Board, { Next } from '../play/Board.jsx'
 import { Rank } from '../play/End.jsx'
-import { Results } from '../play/Results.jsx'
+import { Results, Sign } from '../play/Results.jsx'
 import Ad from '../ui/Ad.jsx'
 import { Copy, Shell } from '../ui/bits.jsx'
-import { Settings } from '../ui/fields.jsx'
+import { Fields, Settings } from '../ui/fields.jsx'
 
 const home = () => go('')
 
@@ -20,10 +20,16 @@ const NameField = ({ value, onChange }) => <label className="field">あなたの
 export function Create() {
   const { name: last, time, range } = useStore()
   const [name, setName] = useState(last ?? '')
-  const [state, setState] = useState('')
+  const [state, setState] = useState(''), here = useRef(false)
+  useEffect(() => { here.current = true; return () => { here.current = false } }, [])
   const make = async (e) => {
     e.preventDefault(); setState('busy')
-    try { const id = await createRoom({ range, timeLimit: time }); change(() => ({ name: name.trim() || 'ゲスト' })); go(`room/${id}`) } catch { setState('failed') }
+    try {
+      const id = await createRoom({ range, timeLimit: time })
+      // 待っている間に別の画面へ移った人を、連れ戻さない
+      if (!here.current) return
+      change(() => ({ name: name.trim() || 'ゲスト' })); go(`room/${id}`)
+    } catch { setState('failed') }
   }
   return (
     <Shell narrow>
@@ -64,15 +70,14 @@ export default function Room({ id }) {
   const [pin, setPin] = useState(null), [sent, setSent] = useState(false), [late, setLate] = useState(false), [over, setOver] = useState(false), [last, setLast] = useState(null)
   useEffect(preload, [])
   const { phase, round, range } = state ?? {}
-  // 問題が替わったら、前のピンを外す。切れている間に次のゲームが始まることもあるので、写真の番号でも見分ける
-  const turn = `${phase === 'end'} ${round} ${state?.question?.id}`
+  // 問題が替わったら、前のピンを外す。turn は出題のたびに増えるので、切れている間に次のゲームが始まっても見分けられる
+  const turn = `${phase === 'end'} ${state?.turn}`
   if (turn !== last) { setLast(turn); setPin(null); setSent(false); setLate(false); setOver(false) }
   // 切れたら、送った答えが届いていないかもしれない。つなぎ直したあとに、もう一度答えられるようにする
   if (sent && !online) setSent(false)
-  // 自分が近くに当てたら、記録の地図に色を付ける
-  const near = phase === 'reveal' ? state.results.find((r) => r.id === me) : null
-  const seen = near && `${state.answer.pref} ${near.km} ${range} ${state.answer.id}`
-  useEffect(() => { if (seen) { const [pref, km, r] = seen.split(' '); hit(pref, km === 'null' ? null : Number(km), r) } }, [seen])
+  // 自分が近くに当てたら、記録の地図に色を付ける。同じ答え合わせの知らせは何度も届くので、写真の番号で 1 回にする
+  const { id: photo, pref } = state?.answer ?? {}, km = state?.results?.find((r) => r.id === me)?.km
+  useEffect(() => { if (photo) hit(pref, km, range) }, [photo, pref, km, range])
 
   if (error?.code === 'taken') return <Message title="別のタブで開いています"><p>このルームは、あとから開いたタブで続いています。</p><button type="button" className="btn blue" onClick={() => location.reload()}>このタブで続ける</button></Message>
   if (error) return <Message title="ルームに参加できませんでした"><p role="alert">{error.message}</p><button type="button" className="btn blue" onClick={home}>モード選択に戻る</button></Message>
@@ -86,12 +91,12 @@ export default function Room({ id }) {
 
   if (phase === 'play' || phase === 'reveal' && !over) {
     const open = phase === 'reveal', all = (state.results ?? []).map((r) => ({ ...r, me: r.id === me, color: colors.get(r.id) }))
-    const guess = (p) => { setSent(true); send({ type: 'guess', round, ...p }) }, fixed = mine.done || sent || late
+    const guess = (p) => { setSent(true); send({ type: 'guess', turn: state.turn, ...p }) }, fixed = mine.done || sent || late
     const decided = players.filter((p) => p.done).length, here = players.filter((p) => p.on || p.done).length
     const marks = open ? all.filter((r) => r.lat != null) : pin ? [{ ...pin, color: colors.get(me) }] : []
     return (
       <Board id={question.id} onQuit={home}
-        note={lost || (open ? <p className="sign">正解: {placeText(state.answer)}</p> : mine.done && <p className="note">回答送信済み — 他のプレイヤーを待っています（{decided}/{here}人回答済み）</p>)}
+        note={lost || (open ? <Sign q={state.answer} /> : mine.done && <p className="note">回答送信済み — 他のプレイヤーを待っています（{decided}/{here}人回答済み）</p>)}
         until={open || mine.done ? null : state.until} onTimeUp={() => { setLate(true); if (pin) guess(pin) }}
         map={{ area: areaOf(range), marks, answer: open ? { lat: state.answer.lat, lng: state.answer.lng } : undefined, turn: round, onPin: open || fixed ? undefined : setPin }}>
         <div className="row"><span>ラウンド {round + 1} / {rounds}</span><span>{players.filter((p) => p.on).length}人参加中</span></div>
@@ -105,8 +110,11 @@ export default function Room({ id }) {
     )
   }
 
-  // 先に最終結果を開いた人がホストになったときは、部屋がまだ答え合わせの途中なので、終わらせてから始める
-  const start = () => { if (phase === 'reveal') send({ type: 'next' }); send({ type: 'start' }) }
+  // 先に最終結果を開いた人がホストになったときは、部屋がまだ答え合わせの途中なので、終わらせてから伝える
+  const tell = (m) => { if (phase === 'reveal') send({ type: 'next' }); send(m) }
+  const start = () => tell({ type: 'start' })
+  // ホストは、同じルームのまま範囲と時間を替えられる
+  const rules = host && <Fields time={timeLimit} range={range} onChange={(v) => tell({ type: 'settings', timeLimit: v.time, range: v.range })} />
   if (phase !== 'lobby') {
     return (
       <Shell narrow>
@@ -114,6 +122,7 @@ export default function Room({ id }) {
           <h1>最終結果</h1>
           <Rank rows={ranked(players.map((p) => ({ id: p.id, name: p.name, me: p.id === me, color: colors.get(p.id), points: p.total })))} />
           {lost}
+          {rules && <div className="rules">{rules}</div>}
           <div className="pair"><button type="button" className="btn" onClick={home}>モード選択に戻る</button>{host && <button type="button" className="btn blue" onClick={start}>もう一度プレイ</button>}</div>
           {!host && <p className="quiet">ホストが「もう一度プレイ」を押すと、同じルームで続けて遊べます。</p>}
         </section>
@@ -130,9 +139,10 @@ export default function Room({ id }) {
           <div className="pair"><Copy text={id} label="IDをコピー" /><Copy text={`${location.origin}/?room=${id}`} label="リンクをコピー" /></div>
         </div>
         <div>
-          <p className="quiet">参加者（{players.length}人）　{timeLimit ? `制限時間 ${timeLimit}秒` : '制限時間 なし'}・{rangeName(range)}</p>
+          <p className="quiet">参加者（{players.length}人）{!host && `　制限時間 ${timeLimit ? `${timeLimit}秒` : 'なし'}・${rangeName(range)}`}</p>
           <ul className="people">{players.map((p) => <li key={p.id} data-off={!p.on || undefined}><i className="dot" style={{ '--c': colors.get(p.id) }} /><span className="who">{p.name}</span>{p.id === me && <small>（あなた）</small>}{p.id === hostId && <em>ホスト</em>}</li>)}</ul>
         </div>
+        {rules && <div className="rules">{rules}</div>}
         {lost}
         <div className="pair"><button type="button" className="btn" onClick={home}>退出</button>{host && <button type="button" className="btn green" onClick={start}>ゲーム開始</button>}</div>
         {!host && <p className="quiet">ホストがゲームを開始するのを待っています</p>}
