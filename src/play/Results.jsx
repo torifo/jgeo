@@ -1,4 +1,7 @@
-import { kmText } from '../lib/text.js'
+import { kmText, placeText } from '../lib/text.js'
+
+// 答え合わせで、写真の上に出す正解。次に看板の電話番号から当てられるように、市外局番も添える
+export const Sign = ({ q }) => <p className="sign">正解: {placeText(q)}{q.tel && <small>市外局番 <span className="num">{q.tel}</span></small>}</p>
 
 // ラウンドごとの、みんなの距離と点。rows は [{id, name, color, me, km, points}]
 export const Results = ({ rows }) => (

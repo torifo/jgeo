@@ -1,16 +1,13 @@
 import { useEffect, useRef } from 'react'
-import { L, JAPAN, baseMaps, follow, goal, pin } from './maps.js'
+import { L, baseMaps, createMap, follow, goal, pin } from './maps.js'
 
 // 答える地図。marks は [{lat, lng, color, name}]、answer は正解。turn が変わったら、範囲の全体に戻す
-export default function Guess({ area = JAPAN, marks, answer, turn, onPin }) {
+export default function Guess({ area, marks, answer, turn, onPin }) {
   const box = useRef(null), map = useRef(null), layer = useRef(null), press = useRef(onPin), fit = useRef(null)
   useEffect(() => { press.current = onPin })
 
   useEffect(() => {
-    const m = map.current = L.map(box.current, { zoomSnap: .25, minZoom: 3, maxZoom: 18, maxBounds: [[18, 116], [50, 158]] })
-    m.attributionControl.setPrefix('')
-    m.zoomControl.remove()
-    L.control.zoom({ zoomInTitle: '拡大', zoomOutTitle: '縮小' }).addTo(m)
+    const m = map.current = createMap(box.current, { minZoom: 3, maxBounds: [[18, 116], [50, 158]] })
     layer.current = L.layerGroup().addTo(m)
     m.setView([36.5, 137.5], 5)
     baseMaps(m)

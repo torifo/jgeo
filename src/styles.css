@@ -43,7 +43,7 @@ i, em { font-style: normal; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--tap); padding: 0 14px; border: 0; border-radius: var(--r-s);
   background: var(--road-3); color: var(--text); font-weight: 700; font-size: 16px; line-height: 1.2; text-decoration: none; white-space: nowrap; transition: translate .25s var(--spring), background .15s; }
 .btn:hover { background: #455362; }
-.btn:active { translate: 0 2px; }
+.btn:active, .round:active { translate: 0 2px; }
 .btn.blue { --c: var(--blue); --h: var(--blue-2); } .btn.green { --c: var(--green); --h: var(--green-2); }
 /* 入口のモードの色は、最初の版から同じ */
 .btn.purple { background: #7a35c4; } .btn.purple:hover { background: #8b45d6; }
@@ -61,21 +61,20 @@ i, em { font-style: normal; }
 .pair { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
 .round { flex: none; display: grid; place-items: center; width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: var(--r-s); background: rgb(18 23 28 / .8); color: var(--text); font-weight: 700; transition: translate .25s var(--spring), background .15s; }
 .round:hover { background: rgb(18 23 28 / .95); }
-.round:active { translate: 0 2px; }
 
 /* 1 つ選ぶ部品。選んだ印が、次の選びへすべる（UI Moments の Plan Picker の動き） */
 .pick { border: 0; padding: 0; margin: 0; min-width: 0; }
 .pick legend, .field { font-size: 14px; font-weight: 700; color: var(--soft); }
 .pick legend { padding: 0; margin-bottom: 5px; }
 .pick > div { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-radius: var(--r-s); background: var(--road-2); box-shadow: inset 0 0 0 1.5px var(--edge); }
-.pick label { position: relative; display: grid; place-items: center; min-height: 46px; font-size: 15px; font-weight: 700; color: var(--soft); cursor: pointer; transition: color .2s; }
+.pick label { position: relative; display: grid; place-items: center; min-height: var(--tap); font-size: 15px; font-weight: 700; color: var(--soft); cursor: pointer; transition: color .2s; }
 /* 印がすべり着いたら、文字の後ろも同じ色にする */
 .pick label:has(:checked) { color: var(--text); background: var(--blue-2); border-radius: var(--r-s); transition: color .2s, background 0s .3s; }
 .pick input { position: absolute; opacity: 0; pointer-events: none; }
 .pick label:has(:focus-visible) { outline: 3px solid var(--yellow); outline-offset: 2px; border-radius: var(--r-s); }
 .pick .mark { position: absolute; inset: 0 auto 0 0; width: calc(100% / var(--n)); border-radius: var(--r-s); background: var(--blue-2); translate: calc(var(--i) * 100%) 0; transition: translate .4s var(--spring); }
 .field { display: grid; gap: 5px; }
-.field select, .field input { width: 100%; min-height: 46px; padding: 0 12px; border: 1.5px solid var(--edge); border-radius: var(--r-s); background-color: var(--road-2); font-size: 16px; font-weight: 500; color: var(--text); }
+.field select, .field input { width: 100%; min-height: var(--tap); padding: 0 12px; border: 1.5px solid var(--edge); border-radius: var(--r-s); background-color: var(--road-2); font-size: 16px; font-weight: 500; color: var(--text); }
 .field input::placeholder { color: var(--quiet); opacity: 1; }
 select { appearance: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23d5dde4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E") right 12px center / 18px no-repeat; }
 .code { letter-spacing: .14em; text-transform: uppercase; }
@@ -149,6 +148,9 @@ main:focus { outline: 0; }
 .note, .clock { padding: 9px 13px; border-radius: var(--r-s); background: rgb(18 23 28 / .8); font-size: 15px; line-height: 26px; }
 .note .dot { margin-right: 7px; }
 .over .sign { animation: rise .5s var(--ease) backwards; }
+.over .sign small { display: block; font-size: 14px; font-weight: 500; }
+/* 道を進んだときだけ出る。写真の矢印と重ならない左下 */
+.first { position: absolute; z-index: 150; left: 10px; bottom: 10px; width: auto; padding: 0 11px; font-size: 13px; line-height: 1.3; animation: up .3s var(--ease) backwards; }
 .clock { flex: none; font-weight: 700; }
 .clock b { display: inline-block; min-width: 1.2em; font-size: 23px; line-height: 1; text-align: right; margin-right: 2px; vertical-align: -1px; }
 .clock[data-hurry] { background: var(--red); animation: beat 1s ease-in-out infinite; }
@@ -174,7 +176,7 @@ main:focus { outline: 0; }
 .results small { flex: none; margin-left: -6px; color: var(--quiet); }
 .results .num b { color: var(--gain); }
 /* Mapillary の「道なりに進む」の操作は、上の表示とぶつからないよう、その下に置く */
-.photo .mapillary-sequence-container { top: 66px; }
+.photo .mapillary-sequence-container { top: 84px; }
 /* 地図を広げて写真が低くなると、写真の拡大・縮小のボタンが「やめる」のボタンの下に入る。指でもできるので、その間は出さない */
 .photo { container-type: size; }
 @container (max-height: 212px) { .mapillary-zoom-container { display: none; } }
@@ -201,9 +203,15 @@ main:focus { outline: 0; }
 .leaflet-tooltip.name-tag::before { display: none; }
 @media (min-width: 1024px) { .leaflet-touch .leaflet-bar a, .leaflet-bar a { width: 36px; height: 36px; line-height: 36px; } }
 
+/* 終わりの画面の、5 問のまとめ */
+.recap { position: relative; height: clamp(280px, 44svh, 400px); margin: 12px 0; border-radius: var(--r); overflow: hidden; isolation: isolate; }
+.nth { display: grid; place-items: center; width: 26px; height: 26px; border: 2px solid #fff; border-radius: 50%; background: #d81b72; color: #fff; font-size: 14px; line-height: 1; box-shadow: 0 1px 3px rgb(0 0 0 / .5); }
+.spot { display: block; width: 16px; height: 16px; border: 2.500px solid #fff; border-radius: 50%; background: #2f74e8; box-shadow: 0 1px 3px rgb(0 0 0 / .5); }
+
 /* 決める・待つ・終わりの画面 */
 .form, .lobby, .end { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-top: clamp(8px, 5svh, 48px); }
 .lobby .card { margin: 0; text-align: center; }
+.rules { display: grid; gap: 12px; text-align: left; }
 .lobby .card .icon { display: none; }
 .lobby .code { font-size: 40px; font-weight: 700; line-height: 1.3; color: var(--yellow); margin: 0 0 12px .14em; }
 .people, .rank, .rounds, .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 10px; }
@@ -220,12 +228,15 @@ main:focus { outline: 0; }
 .end .score { font: 900 clamp(46px, 15vw, 64px)/1.15 var(--head); color: var(--yellow); }
 .end .soft { margin-bottom: 6px; }
 @media (min-width: 640px) { .end { width: min(100%, 480px); margin: 0 auto; } }
-.rounds a { flex-wrap: wrap; gap: 0 12px; text-decoration: none; }
+.rounds a { display: grid; grid-template-columns: 1em minmax(0, 1fr) 20px; gap: 0 12px; text-decoration: none; }
 .rounds a:hover { background: var(--road-3); }
 .rounds .icon { color: var(--quiet); }
-.rounds a > .num:first-child { width: 1em; color: var(--quiet); }
-.rounds .who { font-weight: 700; } .rounds .quiet { margin-left: auto; } .rounds b { min-width: 4em; text-align: right; color: var(--gain); font-size: 18px; }
-@media (max-width: 519px) { .rounds .who { flex: 1 0 calc(100% - 3em); } .rounds .quiet { margin-left: calc(1em + 12px); } .rounds b { margin-left: auto; } }
+.rounds a > .num:first-child { color: var(--quiet); }
+.rounds .who { font-weight: 700; }
+/* 1 人分の距離と点。相手がいるときは 2 行になる */
+.rounds .one { grid-column: 2; display: flex; gap: 0 12px; align-items: baseline; font-size: 14px; color: var(--quiet); }
+.rounds .one > span:nth-last-child(3) { min-width: 3em; } .rounds b { margin-left: auto; color: var(--gain); font-size: 18px; } .rounds .one ~ .one b { color: var(--soft); }
+@media (min-width: 520px) { .rounds a:not(:has(.one ~ .one)) { grid-template-columns: 1em minmax(0, 1fr) 15em 20px; } .rounds a:not(:has(.one ~ .one)) .icon { order: 1; } .rounds a:not(:has(.one ~ .one)) .one { grid-column: 3; } }
 .list li { justify-content: space-between; } .list b { font-size: 18px; white-space: nowrap; } .list { margin-bottom: 22px; }
 .notice { display: grid; place-items: center; align-content: center; gap: 16px; min-height: 80svh; padding: 20px; text-align: center; }
 .notice .btn.big { min-width: 240px; }
@@ -241,23 +252,25 @@ main:focus { outline: 0; }
 .rail .ad { margin-top: 0; }
 .ad > small { font-size: 12px; color: var(--quiet); }
 /* AdSense は、枠の幅と高さを CSS から読む */
-.ad .slot { display: block; width: 100%; max-width: 336px; height: 280px; background: var(--road-2); }
-.ad.flat .slot { max-width: 728px; height: 100px; }
-.ad.tall .slot { max-width: 300px; height: 600px; }
+.ad .slot, .ad a { width: 100%; max-width: 336px; }
+.ad.flat .slot, .ad.flat a { max-width: 728px; }
+.ad.tall .slot, .ad.tall a { max-width: 300px; }
+.ad .slot { display: block; height: 280px; background: var(--road-2); }
+.ad.flat .slot { height: 100px; }
+.ad.tall .slot { height: 600px; }
 .ad:has([data-ad-status=unfilled]) { display: none; }
-.ad a { display: grid; width: 100%; max-width: 336px; border-radius: var(--r); overflow: hidden; background: var(--road-2); text-decoration: none; transition: translate .3s var(--spring); }
+.ad a { display: grid; border-radius: var(--r); overflow: hidden; background: var(--road-2); text-decoration: none; transition: translate .3s var(--spring); }
 .ad a:hover { translate: 0 -3px; }
 .ad a img { width: 100%; height: auto; display: block; }
 .ad a span { padding: 12px 16px 16px; font-size: 14px; line-height: 1.6; color: var(--soft); }
 .ad a b { display: block; font-size: 17px; color: var(--text); }
-.ad.flat a { max-width: 728px; grid-template-columns: 38% 1fr; align-items: center; }
-.ad.tall a { max-width: 300px; }
+.ad.flat a { grid-template-columns: 38% 1fr; align-items: center; }
 
 /* 読む頁 */
-.read #top, .read-top { min-height: 56px; }
+.read #top { min-height: 56px; }
 .read h1 { font-size: clamp(25px, 7vw, 34px); margin: 8px 0 10px; }
 .read p, .read dd, .read li, .read dt { word-break: keep-all; overflow-wrap: anywhere; }
-.read section > p, .read > p { max-width: 44em; }
+.read section > p { max-width: 44em; }
 .read section > p + p { margin-top: 10px; }
 .read h3 { margin-top: 22px; }
 .jump { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 8px; }

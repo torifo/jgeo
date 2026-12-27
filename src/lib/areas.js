@@ -1,6 +1,7 @@
 import { PREFS, inRange } from '../../shared/prefs.js'
-import { JAPAN } from '../play/maps.js'
-import boxes from './areas.json'
+import boxes from './areas.json' with { type: 'json' }
+
+const JAPAN = [[30.3, 129], [45.7, 146]]
 
 // その範囲の問題がすべて入る四角。[[南, 西], [北, 東]]
 export function areaOf(range) {

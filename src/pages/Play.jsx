@@ -1,23 +1,26 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ROUNDS, distanceKm, pick, score, seeded } from '../../shared/game.js'
+import { PREFS, prefName } from '../../shared/prefs.js'
 import { areaOf } from '../lib/areas.js'
 import { loadSpots } from '../lib/packs.js'
 import { go } from '../lib/route.js'
 import { finish, hit, read } from '../lib/store.js'
-import { COLORS, kmText, placeText, ranked } from '../lib/text.js'
+import { COLORS, kmText, ranked, rounded } from '../lib/text.js'
 import Board, { Next } from '../play/Board.jsx'
 import { Rank, Rounds, Send } from '../play/End.jsx'
-import { Results } from '../play/Results.jsx'
+import { Results, Sign } from '../play/Results.jsx'
 import Ad from '../ui/Ad.jsx'
 import { Count, Notice, Shell } from '../ui/bits.jsx'
 
 const home = () => go('')
+// 1 つの答え。時間切れでピンが無ければ、p は null
+const mark = (p, q, range) => { const km = p && distanceKm(p, q); return { ...p, km, points: p ? score(km, range) : 0 } }
 
 // ソロ・ローカルマルチ・きょうの 5 問・送られてきた 5 問。players は名前の並び、date はきょうの日付、sent は送られてきた 5 問
 export default function Play({ players = [''], sent, ...rest }) {
   // 遊んでいる間に別のタブで設定を変えても、日付が変わっても、始めたときのまま続ける
   const [{ range, time, date }] = useState(rest)
-  // rows[ラウンド][人] が答え、pin はいま置いているピン、start はいまの人の時計を動かし始めた時刻（写真が出てから）
+  // rows[ラウンド][人] が答え、pin はいま置いているピン、ready は写真が出たか、start はいまの人の時計を動かし始めた時刻（写真が出てから）
   const [game, setGame] = useState(null)
   const [failed, setFailed] = useState(null)
   const [wait, setWait] = useState(!!sent)
@@ -29,7 +32,7 @@ export default function Play({ players = [''], sent, ...rest }) {
       const questions = sent ? sent.ids.map((id) => spots.find((q) => q.id === id)).filter(Boolean)
         : pick(spots, date ? { range, random: seeded(date) } : { range, avoid: read().seen })
       if (questions.length < ROUNDS) throw new Error('old')
-      setGame({ questions, n: 0, rows: [], pin: null, start: null })
+      setGame({ questions, n: 0, rows: [], pin: null, ready: false, start: null })
     } catch (e) { setFailed(e) }
   }, [range, date, sent])
   // 問題データは外から読むもの。読めたら始める
@@ -47,13 +50,16 @@ export default function Play({ players = [''], sent, ...rest }) {
   }
   if (!game) return <Notice title="問題を選んでいます" />
 
-  const { questions, n, rows, pin, start } = game
+  const { questions, n, rows, pin, ready, start } = game
   // 全員が答え終わるまで、そのラウンドの点は足さない。先に答えた人の点が、次の人の手がかりになってしまう
   const totals = players.map((_, i) => rows.filter((r) => r.length === players.length).reduce((sum, r) => sum + r[i].points, 0))
+  // 同じ 5 問を送ってきた人の答え
+  const rivals = sent?.pins && questions.map((q, i) => mark(sent.pins[i], q, range))
 
   if (n === ROUNDS) {
     const again = () => { setGame(null); if (date || sent) go('play'); else begin() }
     const gap = sent && totals[0] - sent.points
+    const best = rows.map((r) => r.reduce((a, b) => b.points > a.points ? b : a))
     return (
       <Shell>
         <div className="with-rail">
@@ -64,10 +70,10 @@ export default function Play({ players = [''], sent, ...rest }) {
                 : <><h1>ゲーム終了！</h1><p className="score"><Count to={totals[0]} /> 点</p><p className="soft">{ROUNDS} ラウンドの合計スコア</p>
                   {sent && <p><b>{gap > 0 ? `相手に ${gap.toLocaleString()}点の差で勝ちました。` : gap < 0 ? `相手に ${(-gap).toLocaleString()}点届きませんでした。` : '相手と同じ点です。'}</b></p>}</>}
               <div className="pair"><button type="button" className="btn" onClick={home}>モード選択に戻る</button><button type="button" className="btn blue" onClick={again}>もう一度プレイ</button></div>
-              {!party && <Send {...{ range, time, questions, date }} points={totals[0]} />}
+              {!party && <Send {...{ range, time, questions, date }} guesses={best} points={totals[0]} />}
               {!party && <p className="quiet">受け取った人は、同じ 5 問で点を競えます。</p>}
             </section>
-            <Rounds questions={questions} guesses={rows.map((r) => r.reduce((a, b) => b.points > a.points ? b : a))} />
+            <Rounds {...{ questions, rivals, party }} guesses={best} />
             <Ad />
           </div>
           <div className="rail"><Ad shape="tall" /></div>
@@ -78,16 +84,15 @@ export default function Play({ players = [''], sent, ...rest }) {
 
   const q = questions[n], row = rows[n] ?? [], turn = row.length, done = turn === players.length
 
-  // 時間切れでピンが無ければ、p は null
   const put = (p) => {
-    const km = p && distanceKm(p, q)
-    if (!party) hit(q.pref, km, range)
+    const mine = mark(p && rounded(p), q, range)
+    mine.first = !party && hit(q.pref, mine.km, range)
     setGame((g) => {
-      // 時間切れと「回答する」が重なっても、1 人 1 回だけ
-      if (g.n !== n || (g.rows[n]?.length ?? 0) !== turn) return g
+      // 時間切れと「回答する」が重なっても、1 人 1 回だけ。別の場所に替わった直後の、前の写真の答えも受け取らない
+      if (g.n !== n || (g.rows[n]?.length ?? 0) !== turn || g.questions[n] !== q) return g
       const next = [...g.rows]
-      next[n] = [...row, { ...p, km, points: p ? score(km, range) : 0 }]
-      return { ...g, rows: next, pin: null, start: Date.now() }
+      next[n] = [...row, mine]
+      return { ...g, rows: next, pin: null, ready: false, start: null }
     })
   }
   const onward = () => {
@@ -95,31 +100,35 @@ export default function Play({ players = [''], sent, ...rest }) {
       if (!party) finish({ ids: questions.map((v) => v.id), range, points: totals[0], date, sent })
       scrollTo(0, 0)
     }
-    setGame((g) => ({ ...g, n: g.n + 1, start: null }))
+    setGame((g) => ({ ...g, n: g.n + 1, ready: false, start: null }))
   }
   // 写真が消えていた場所は、別の場所に替える。同じ 5 問を競うときと、ほかの人が答えたあとは替えない
   const swap = date || sent || turn ? undefined : async () => {
     const [other] = pick((await loadSpots()).filter((v) => !questions.includes(v)), { range, count: 1, avoid: read().seen })
-    setGame((g) => g.n === n && !g.rows[n] ? { ...g, questions: g.questions.map((v, i) => i === n ? other : v) } : g)
+    setGame((g) => g.n === n && !g.rows[n] ? { ...g, pin: null, ready: false, start: null, questions: g.questions.map((v, i) => i === n ? other : v) } : g)
   }
 
-  const marks = done ? row.flatMap((g, i) => g.km == null ? [] : [{ lat: g.lat, lng: g.lng, color: COLORS[i], name: party ? players[i] : undefined }]) : pin ? [{ ...pin, color: COLORS[turn] }] : []
+  // 答え合わせに並べる人。送られてきた 5 問では、相手も並べる
+  const names = party ? players : ['あなた', '相手'], shown = (rivals ? [...row, rivals[n]] : row).map((g, i) => ({ ...g, id: i, name: names[i], color: COLORS[i] }))
+  const many = shown.length > 1
+  const marks = done ? shown.filter((g) => g.km != null).map(({ lat, lng, color, name }) => ({ lat, lng, color, name: many ? name : undefined })) : pin ? [{ ...pin, color: COLORS[turn] }] : []
   return (
-    <Board id={q.id} onReady={() => setGame((g) => g.start ? g : { ...g, start: Date.now() })} onBroken={swap} onQuit={home}
-      note={done ? <p className="sign">正解: {placeText(q)}</p> : party && <p className="note"><i className="dot" style={{ '--c': COLORS[turn] }} /><b>{players[turn]}</b> の番です</p>}
+    <Board id={q.id} turn={Math.min(turn, players.length - 1)} onReady={(lost) => setGame((g) => g.start ? g : { ...g, ready: true, start: lost ? null : Date.now() })} onBroken={swap} onQuit={home}
+      note={done ? <Sign q={q} /> : party && <p className="note"><i className="dot" style={{ '--c': COLORS[turn] }} /><b>{players[turn]}</b> の番です</p>}
       until={time && start && !done ? start + time * 1000 : null} onTimeUp={() => put(pin)}
       map={{ area: areaOf(range), marks, answer: done ? { lat: q.lat, lng: q.lng } : undefined, turn: `${n}-${turn}`, onPin: done ? undefined : (p) => setGame((g) => ({ ...g, pin: p })) }}>
       <div className="row"><span>ラウンド {n + 1} / {ROUNDS}</span>{party
         ? <span className="each">{players.map((name, i) => <span key={i}><i className="dot" style={{ '--c': COLORS[i] }} />{name}: <b className="num">{totals[i].toLocaleString()}</b></span>)}</span>
         : <span>合計スコア: <b className="num yellow">{totals[0].toLocaleString()}</b></span>}</div>
-      {done && party && <Results rows={ranked(row.map((g, i) => ({ ...g, id: i, name: players[i], color: COLORS[i] })))} />}
-      {done && !party && (row[0].km == null
+      {done && many && <Results rows={ranked(shown)} />}
+      {done && !many && (row[0].km == null
         ? <p className="late">時間切れ！ 0点</p>
         : <div className="got"><p>距離: <b className="num">{kmText(row[0].km)}</b></p><p>スコア: <b className="num">+{row[0].points.toLocaleString()}</b></p></div>)}
+      {done && row[0].first && <p className="quiet">記録の地図に{prefName(q.pref)}が加わりました（<b className="num yellow">{Object.keys(read().prefs).length}</b> / {PREFS.length}）</p>}
       {!done && party && <p className="quiet">回答: {turn + 1} / {players.length} 人目</p>}
       {done
         ? <Next onClick={onward}>{n + 1 === ROUNDS ? party ? '最終結果を見る' : '結果を見る' : '次のラウンドへ'}</Next>
-        : <button type="button" className="btn green" disabled={!pin} onClick={() => put(pin)}>回答する{party && `（${players[turn]}）`}</button>}
+        : <button type="button" className="btn green" disabled={!pin || !ready} onClick={() => put(pin)}>回答する{party && `（${players[turn]}）`}</button>}
     </Board>
   )
 }

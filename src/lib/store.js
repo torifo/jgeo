@@ -19,9 +19,13 @@ export function change(f) {
 addEventListener('storage', (e) => { if (e.key === KEY) { data = load() ?? data; tell() } })
 export const useStore = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, read)
 
-// 近くに当てた県。範囲に県を選んだ遊びは数えない。毎回同じ所に置けば取れてしまうため
+// 近くに当てた県。範囲に県を選んだ遊びは数えない。毎回同じ所に置けば取れてしまうため。返すのは、その県が初めてか
 const NEAR = 30
-export const hit = (code, km, range) => { if (km != null && km <= NEAR && !/^\d/.test(range)) change((d) => ({ prefs: { ...d.prefs, [code]: (d.prefs[code] ?? 0) + 1 } })) }
+export function hit(code, km, range) {
+  if (km == null || km > NEAR || /^\d/.test(range)) return false
+  change((d) => ({ prefs: { ...d.prefs, [code]: (d.prefs[code] ?? 0) + 1 } }))
+  return data.prefs[code] === 1
+}
 
 // 1 人で 5 問を終えたとき。最高点は、選ばれた 5 問だけで付ける
 export const finish = ({ ids, range, points, date, sent }) => change((d) => ({

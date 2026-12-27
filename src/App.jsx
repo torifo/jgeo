@@ -17,13 +17,13 @@ const TITLES = { play: 'ソロプレイ', daily: 'きょうの 5 問', c: '同�
 const TOP = document.title
 
 export default function App() {
-  const [page, a, b, c, d] = useRoute()
+  const [page, ...rest] = useRoute(), [a] = rest, link = rest.join('/')
   const { name, range, time } = useStore()
-  const sent = useMemo(() => page === 'c' ? readSent([a, b, c, d]) : null, [page, a, b, c, d])
+  const sent = useMemo(() => page === 'c' ? readSent(link.split('/')) : null, [page, link])
   useEffect(() => { document.title = TITLES[page] ? `${TITLES[page]}｜JGeo` : TOP }, [page])
   if (page === 'play') return <Play key="play" range={range} time={time} />
   if (page === 'daily') return <Play key="daily" range="jp" time={time} date={today()} />
-  if (sent) return <Play key={c} {...sent} />
+  if (sent) return <Play key={link} {...sent} />
   if (page === 'local') return <Local />
   if (page === 'record') return <Record />
   if (page === 'join') return <Join />

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { distanceKm, pick, score, seeded, today, unpack } from '../game.js'
 import { PREFS, REGIONS, inRange, isRange } from '../prefs.js'
-import { ranked, readSent, sentPath } from '../../src/lib/text.js'
+import { areaOf } from '../../src/lib/areas.js'
+import { ranked, readSent, rounded, sentPath } from '../../src/lib/text.js'
 
 const path = new URL('../packs/street.json', import.meta.url)
 const spots = unpack(JSON.parse(readFileSync(path, 'utf8')))
@@ -43,6 +44,37 @@ test('全国の 5 問は 5 県に散らばり、最近出た場所を避け、�
   }
 })
 
+test('県を選んでもやさしい順に並び、県の少ない地方でも同じ県を続けて出さない', () => {
+  for (let s = 1; s < 60; s++) {
+    // 易しい写真や難しい写真の無い県でも、前の問題より易しくなることはない
+    for (const { code } of PREFS) {
+      const levels = pick(spots, { range: code, random: seeded(String(s)) }).map((q) => q.level)
+      assert.ok(levels.every((v, i) => !i || v >= levels[i - 1]), `${code} ${levels}`)
+    }
+    const shikoku = pick(spots, { range: 'r7', random: seeded(String(s)) }).map((q) => q.pref)
+    assert.equal(new Set(shikoku).size, 4)
+    assert.ok(shikoku.every((pref, i) => pref !== shikoku[i - 1]), shikoku.join())
+  }
+})
+
+test('遊び尽くした県でも、やさしい順に出る', () => {
+  const few = [1, 1, 1, 2, 2, 3].map((level, i) => ({ id: String(i), pref: '13', level }))
+  assert.deepEqual(pick(few, { range: '13', avoid: ['0', '1', '2', '3', '4'], random: seeded('1') }).map((q) => q.level), [1, 1, 2, 2, 3])
+})
+
+test('問題の多い県ほど出やすい、とならない', () => {
+  const few = ['13', '13', '13', '13', '14'].map((pref, i) => ({ id: String(i), pref, level: 1 }))
+  assert.equal(pick(few, { range: 'jp', count: 1, random: () => .6 })[0].pref, '14')
+})
+
+test('答える地図の最初の四角に、その範囲の問題がすべて入る', () => {
+  for (const { code } of [...REGIONS, ...PREFS]) {
+    const [[s, w], [n, e]] = areaOf(code)
+    // 四角は小数 2 桁に丸めてある
+    for (const q of spots.filter((v) => inRange(v.pref, code))) assert.ok(q.lat > s - .006 && q.lat < n + .006 && q.lng > w - .006 && q.lng < e + .006, `${code} ${q.id}`)
+  }
+})
+
 test('日本の日付は 0 時に替わる', () => {
   assert.equal(today(Date.parse('2026-12-26T14:59:59.999Z')), '2026-12-26')
   assert.equal(today(Date.parse('2026-12-26T15:00:00Z')), '2026-12-27')
@@ -75,7 +107,7 @@ test('問題データは番号が重ならず、日本の中にあり、市区�
     assert.ok([1, 2, 3].includes(q.level), q.id)
   }
   // 県だけを選んでも続けて遊べて、写真が消えていたときの替えも見つかる数
-  for (const { code } of PREFS) assert.ok(spots.filter((q) => q.pref === code).length >= 15, code)
+  for (const { code } of PREFS) assert.ok(spots.filter((q) => q.pref === code).length >= 30, code)
 })
 
 test('順位は、同じ点なら同じ数字。上位と自分だけを抜き出しても、数字は変わらない', () => {
@@ -87,9 +119,13 @@ test('順位は、同じ点なら同じ数字。上位と自分だけを抜き�
 test('送られてきた 5 問の住所は、形の合うものだけを受け取る', () => {
   const questions = spots.slice(0, 5), ids = questions.map((q) => q.id)
   const parts = (path) => path.split('/').slice(3)
-  assert.deepEqual(readSent(parts(sentPath('r3', 30, questions, 12345))), { range: 'r3', time: 30, sent: { ids, points: 12345 } })
+  // 南半球や東経 180 度より先に置いたピンも、時間切れも、そのまま読み戻せる
+  const guesses = [[35.681236, 139.767125], [-12.3, 199.99999], [0, 0], [], [45.5, 141.9]].map(([lat, lng]) => lat === undefined ? { km: null } : { ...rounded({ lat, lng }), km: 1 })
+  const pins = guesses.map((g) => g.km == null ? null : { lat: g.lat, lng: g.lng })
+  assert.deepEqual(readSent(parts(sentPath('r3', 30, questions, 12345, guesses))), { range: 'r3', time: 30, sent: { ids, points: 12345, pins } })
   const good = ['jp', '0', ids.join('-'), '100']
-  assert.ok(readSent(good))
+  // 前の版で送られたリンクと、ピンの形が崩れたリンクは、合計の点だけで競う
+  for (const bad of [undefined, '', '0_0_0_0', '0_0_0_0_0_0', '0_0_0_0_x', 'zzzz.zzzz_0_0_0_0', '1.2.3_0_0_0_0', '<b>_0_0_0_0']) assert.equal(readSent([...good, bad]).sent.pins, null, String(bad))
   assert.equal(readSent(['jp', '0', ids.join('-'), '99999']).sent.points, 25000)
   for (const [i, v] of [[0, '99'], [0, undefined], [1, '45'], [1, undefined], [2, ids.slice(1).join('-')], [2, [...ids, '1'].join('-')], [2, [...ids, ids[0]].join('-')], [2, [...ids.slice(1), ids[1]].join('-')], [2, undefined], [3, '-1'], [3, 'x'], [3, undefined]]) assert.equal(readSent(good.with(i, v)), null, `${i} ${v}`)
 })

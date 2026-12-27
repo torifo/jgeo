@@ -1,7 +1,7 @@
 import { unpack } from '../../shared/game.js'
 import { loadStreet } from '../play/loadStreet.js'
 
-// 問題データ（約 2,400 か所）。遊び始めるときに読む
+// 問題データ。遊び始めるときに読む
 let kept
 export const loadSpots = () => kept ??= import('../../shared/packs/street.json').then((m) => unpack(m.default)).catch((e) => { kept = null; throw e })
 

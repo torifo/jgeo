@@ -17,11 +17,16 @@ export function baseMaps(map) {
 }
 
 const icon = (html) => L.divIcon({ className: '', html, iconSize: [34, 44], iconAnchor: [17, 43] })
+const badge = (html, size) => L.divIcon({ className: '', html, iconSize: [size, size] })
 const DROP = 'M17 43C8 31 2.500 24.500 2.500 16.500a14.500 14.500 0 0129 0c0 8-5.500 14.500-14.500 26.500z'
 
 // 遊ぶ人のピンはその人の色、正解は赤紫に白い丸印
 export const pin = (color) => icon(`<svg class="pin" width="34" height="44" viewBox="0 0 34 44"><path d="${DROP}" fill="${color}" stroke="#fff" stroke-width="2.200"/><circle cx="17" cy="16.500" r="5" fill="#fff"/></svg>`)
 export const goal = () => icon(`<svg class="pin" width="34" height="44" viewBox="0 0 34 44"><path d="${DROP}" fill="#d81b72" stroke="#fff" stroke-width="2.200"/><path d="M10.500 17l4.500 4.500 8.500-9.500" fill="none" stroke="#fff" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round"/></svg>`)
+
+// 5 問をまとめた地図の印。正解は数字、ピンは青い丸
+export const nth = (n) => badge(`<b class="nth num">${n}</b>`, 26)
+export const spot = () => badge('<i class="spot"></i>', 16)
 
 // 枠の大きさが変わったら、まん中を保ったまま描き直す
 export function follow(map, el, then) {
@@ -31,5 +36,11 @@ export function follow(map, el, then) {
   return () => { seen.disconnect(); map._animatingZoom = false; map.remove() }
 }
 
-export const JAPAN = [[30.3, 129], [45.7, 146]]
+// 地図を作るときの共通の決まり
+export function createMap(el, options) {
+  const m = L.map(el, { zoomSnap: .25, maxZoom: 18, zoomControl: false, ...options })
+  m.attributionControl.setPrefix('')
+  L.control.zoom({ zoomInTitle: '拡大', zoomOutTitle: '縮小' }).addTo(m)
+  return m
+}
 export { L }
