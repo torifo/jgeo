@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 // 設定と遊んだ記録。この端末の中だけに置く
-const KEY = 'jgeo', EMPTY = { time: 30, range: 'jp', best: {}, prefs: {}, days: {}, seen: [], plays: 0 }
+const KEY = 'jgeo', EMPTY = { time: 30, range: 'jp', best: {}, prefs: {}, days: {}, seen: [], plays: 0, shown: false }
 const load = () => { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY)) } } catch { return null } }
 // kept は、書いた記録が端末に残っているか。残せない端末では、開いている間だけ覚える
 let data = load() ?? EMPTY, kept = true
@@ -17,6 +17,8 @@ export function change(f) {
   tell()
 }
 addEventListener('storage', (e) => { if (e.key === KEY) { data = load() ?? data; tell() } })
+// 遊び方をまだ見ていない、はじめての人か
+export const isNew = () => !data.shown && !data.plays
 export const useStore = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, read)
 
 // 近くに当てた県。範囲に県を選んだ遊びは数えない。毎回同じ所に置けば取れてしまうため。返すのは、その県が初めてか

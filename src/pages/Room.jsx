@@ -4,12 +4,13 @@ import { areaOf } from '../lib/areas.js'
 import { createRoom, useRoom } from '../lib/room.js'
 import { preload } from '../lib/packs.js'
 import { go } from '../lib/route.js'
-import { change, hit, read, useStore } from '../lib/store.js'
+import { change, hit, isNew, read, useStore } from '../lib/store.js'
 import { COLORS, ranked } from '../lib/text.js'
 import Board, { Next } from '../play/Board.jsx'
 import { Rank } from '../play/End.jsx'
 import { Results, Sign } from '../play/Results.jsx'
 import Ad from '../ui/Ad.jsx'
+import Demo from '../ui/Demo.jsx'
 import { Copy, Shell } from '../ui/bits.jsx'
 import { Fields, Settings } from '../ui/fields.jsx'
 
@@ -64,12 +65,14 @@ const Message = ({ title, children }) => <Shell narrow><section className="form"
 
 export default function Room({ id }) {
   // 別のタブで名前を変えても、入ったときの名前のまま続ける
-  const [name] = useState(() => read().name)
+  const [name] = useState(() => read().name), [novice] = useState(isNew)
   const { state, me, error, online, send } = useRoom(id, name)
   // sent は、答えを送って返事を待っているか。late は、答える前に時間が切れたか。over は、5 問目の答え合わせから先に最終結果を開いたか
   const [pin, setPin] = useState(null), [sent, setSent] = useState(false), [late, setLate] = useState(false), [over, setOver] = useState(false), [last, setLast] = useState(null)
   useEffect(preload, [])
   const { phase, round, range } = state ?? {}
+  // はじめての人には、待合室で遊び方を見せる。始まったら、見たことにする
+  useEffect(() => { if (phase === 'play') change(() => ({ shown: true })) }, [phase])
   // 問題が替わったら、前のピンを外す。turn は出題のたびに増えるので、切れている間に次のゲームが始まっても見分けられる
   const turn = `${phase === 'end'} ${state?.turn}`
   if (turn !== last) { setLast(turn); setPin(null); setSent(false); setLate(false); setOver(false) }
@@ -146,6 +149,7 @@ export default function Room({ id }) {
         {lost}
         <div className="pair"><button type="button" className="btn" onClick={home}>退出</button>{host && <button type="button" className="btn green" onClick={start}>ゲーム開始</button>}</div>
         {!host && <p className="quiet">ホストがゲームを開始するのを待っています</p>}
+        {novice && <div><h2>遊び方</h2><Demo /></div>}
       </section>
       <Ad />
     </Shell>
