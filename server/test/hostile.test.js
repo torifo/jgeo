@@ -157,7 +157,7 @@ test('不正な座標や最終問を越えた操作は無視し、5 問後に再
   send({ type: 'join', roomId: roomId.toLowerCase(), name: ' たび ' });
   await receive('joined');
   const lobby = await receive('state');
-  assert.deepEqual([lobby.range, lobby.timeLimit], ['jp', 30]);
+  assert.deepEqual([lobby.range, lobby.timeLimit], ['jp', 60]);
   send({ type: 'start' });
   let state = await receive('state');
   for (let i = 0; i < 5; i++) {

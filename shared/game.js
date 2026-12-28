@@ -4,7 +4,8 @@ import { inRange } from './prefs.js'
 export const ROUNDS = 5
 export const FULL = 5000
 // 選べる制限時間（秒）。0 は、なし
-export const TIMES = [0, 15, 30, 60]
+// 1 問の秒数。TIME は、選んでいないときの値
+export const TIMES = [0, 15, 30, 60], TIME = 60
 
 export function distanceKm(a, b) {
   const rad = Math.PI / 180

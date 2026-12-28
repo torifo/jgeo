@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { distanceKm, pick, ROUNDS, score, TIMES } from '../shared/game.js';
+import { distanceKm, pick, ROUNDS, score, TIME, TIMES } from '../shared/game.js';
 import { isRange } from '../shared/prefs.js';
 
 const MAX_PLAYERS = 100;
@@ -14,7 +14,7 @@ const systemClock = { now: Date.now, setTimeout, clearTimeout };
 function settings({ range, timeLimit }) {
   return {
     range: isRange(range) ? range : 'jp',
-    timeLimit: TIMES.includes(timeLimit) ? timeLimit : 30,
+    timeLimit: TIMES.includes(timeLimit) ? timeLimit : TIME,
   };
 }
 

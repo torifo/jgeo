@@ -35,7 +35,7 @@ test('5 問を通し、同じ部屋で既出の問題を避けて 0 点から再
       assert.equal(state.phase, 'play');
       assert.equal(state.round, i);
       assert.equal(state.rounds, 5);
-      assert.equal(state.endsIn, 30_000);
+      assert.equal(state.endsIn, 60_000);
       assert.equal(state.answer, null);
       assert.equal(state.results, null);
       assert.equal(state.players[0].done, false);
@@ -145,7 +145,7 @@ test('答え合わせは何分たっても進行役の next を待つ', t => {
   room.handle(a.playerId, next);
   assert.equal(room.phase, 'play');
   assert.equal(room.round, 1);
-  assert.equal(room.state().endsIn, 30_000);
+  assert.equal(room.state().endsIn, 60_000);
 });
 
 test('答え合わせで進行役が切れたら、30 秒後に次の人が進められる', t => {
@@ -259,12 +259,12 @@ test('出題中は座標と県と市区町村を伏せ、答え合わせで県�
   const state = events.at(-1);
   assert.deepEqual(state, {
     type: 'state', roomId: 'ABC234', hostId: a.playerId, phase: 'play',
-    range: '14', timeLimit: 30, round: 0, rounds: 5, turn: 1,
+    range: '14', timeLimit: 60, round: 0, rounds: 5, turn: 1,
     players: [
       { id: a.playerId, name: 'あ', on: true, total: 0, done: false },
       { id: b.playerId, name: 'い', on: true, total: 0, done: false },
     ],
-    question: { id: '12' }, endsIn: 30_000, answer: null, results: null,
+    question: { id: '12' }, endsIn: 60_000, answer: null, results: null,
   });
   room.handle(a.playerId, guess);
   assert.deepEqual(events.at(-1), { type: 'guessed', id: a.playerId, count: 1, of: 2 });
@@ -435,13 +435,13 @@ test('既定値、名前の重複、親と phase による操作制限', t => {
   tick(150);
   const lobby = events.at(-1);
   assert.deepEqual(lobby.players.map(p => p.name), ['ゲスト', 'ゲスト2', '🗾'.repeat(12), '🗾'.repeat(11) + '2']);
-  assert.deepEqual([lobby.range, lobby.timeLimit], ['jp', 30]);
+  assert.deepEqual([lobby.range, lobby.timeLimit], ['jp', 60]);
   assert.equal(lobby.question, null);
   assert.equal(lobby.answer, null);
   room.handle(b.playerId, start);
   assert.equal(events.length, 1);
   room.handle(a.playerId, start);
-  assert.equal(room.state().endsIn, 30_000);
+  assert.equal(room.state().endsIn, 60_000);
   room.handle(a.playerId, start);
   room.handle(a.playerId, next);
   for (const [lat, lng] of [[NaN, 0], ['0', 0], [0, null], [91, 0], [-91, 0], [0, -361], [0, 361]]) {

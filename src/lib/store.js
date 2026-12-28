@@ -1,8 +1,16 @@
 import { useSyncExternalStore } from 'react'
+import { TIME } from '../../shared/game.js'
 
 // 設定と遊んだ記録。この端末の中だけに置く
-const KEY = 'jgeo', EMPTY = { time: 30, range: 'jp', best: {}, prefs: {}, days: {}, seen: [], plays: 0, shown: false }
-const load = () => { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY)) } } catch { return null } }
+const KEY = 'jgeo', EMPTY = { time: TIME, range: 'jp', best: {}, prefs: {}, days: {}, seen: [], plays: 0, shown: false, v: 1 }
+const load = () => {
+  try {
+    const old = JSON.parse(localStorage.getItem(KEY)) ?? {}
+    // 前の版は、選んでいない人の端末にも、はじめの値の 30 秒を書いていた。1 回だけ、いまのはじめの値に替える
+    if (!old.v && old.time === 30) delete old.time
+    return { ...EMPTY, ...old }
+  } catch { return null }
+}
 // kept は、書いた記録が端末に残っているか。残せない端末では、開いている間だけ覚える
 let data = load() ?? EMPTY, kept = true
 const listeners = new Set()
